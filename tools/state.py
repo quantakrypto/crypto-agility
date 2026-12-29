@@ -14,6 +14,8 @@ from pathlib import Path
 import stat
 import uuid
 
+from tools.verifier import FINDING_ACTIONS
+
 MAX_STATE_BYTES = 4 * 1024 * 1024
 
 
@@ -106,6 +108,10 @@ def _alert(kind, **details):
     }[kind]
     result = {"type": kind, "severity": "warning", "action": action, **details}
     result["id"] = fingerprint(result)
+    if kind == "new-finding":
+        # Keep the stable ID independent of wording changes. Never forward
+        # a publisher's nextAction as an operator instruction.
+        result["action"] = FINDING_ACTIONS.get(details["code"], action)
     return result
 
 

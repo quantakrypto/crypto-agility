@@ -19,6 +19,8 @@ ARGS = {'repository': 'quantakrypto/test-fixture', 'commit': '1' * 40, 'profiles
 class QscanTests(unittest.TestCase):
     def test_reproducible_and_honest_output(self):
         first = convert_qscan(RAW, **ARGS)
+        self.assertEqual(first['version'], 3)
+        self.assertEqual(first['evidence'][0]['purpose'], 'source')
         self.assertEqual(encode_manifest(first), encode_manifest(convert_qscan(RAW, **ARGS)))
         self.assertEqual(first['generatedAt'], '2026-10-11T00:00:00Z')
         methods = {o['capability']: o['method'] for o in first['observations']}

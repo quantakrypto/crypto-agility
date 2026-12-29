@@ -10,8 +10,8 @@ from tools.verifier import assess
 from tools.state import update_state
 
 ROOT=Path(__file__).resolve().parents[1]
-SCHEMA=json.loads((ROOT/"schema/crypto-agility-v2.schema.json").read_text())
-EXAMPLE=json.loads((ROOT/"examples/crypto-agility-v2.json").read_text())
+SCHEMA=json.loads((ROOT/"schema/crypto-agility-v3.schema.json").read_text())
+EXAMPLE=json.loads((ROOT/"examples/crypto-agility-v3.json").read_text())
 NOW=dt.datetime(2026,10,12,tzinfo=dt.timezone.utc)
 
 class AdversarialTests(unittest.TestCase):
@@ -33,7 +33,7 @@ class AdversarialTests(unittest.TestCase):
   m=copy.deepcopy(EXAMPLE);m["observations"][0]["evidenceIds"]=["nonexistent"]
   self.assertIn("missing-evidence",{f["code"] for f in assess(m,SCHEMA,NOW)["findings"]})
  def test_unsupported_version(self):
-  m=copy.deepcopy(EXAMPLE);m["version"]=3
+  m=copy.deepcopy(EXAMPLE);m["version"]=2
   self.assertEqual(assess(m,SCHEMA,NOW)["status"],"invalid")
  def test_invalid_state_is_not_persisted(self):
   with tempfile.TemporaryDirectory() as d:

@@ -9,8 +9,8 @@ from tools.monitor import snapshot
 from tools.state import update_state
 
 ROOT=Path(__file__).resolve().parents[1]
-SCHEMA=json.loads((ROOT/"schema/crypto-agility-v2.schema.json").read_text())
-EXAMPLE=json.loads((ROOT/"examples/crypto-agility-v2.json").read_text())
+SCHEMA=json.loads((ROOT/"schema/crypto-agility-v3.schema.json").read_text())
+EXAMPLE=json.loads((ROOT/"examples/crypto-agility-v3.json").read_text())
 NOW=dt.datetime(2026,10,12,tzinfo=dt.timezone.utc)
 
 class IntegrationTests(unittest.TestCase):
@@ -18,7 +18,7 @@ class IntegrationTests(unittest.TestCase):
   m=copy.deepcopy(EXAMPLE)
   m["profiles"].append({"id":"server","endpointRole":"server","deviceClass":"server","protocol":"TLS 1.3","keyEstablishment":["X25519MLKEM768"],"authentication":["ECDSA"],"fallback":"deny-classical"})
   first=snapshot(m,SCHEMA,NOW)
-  self.assertEqual(first["assessment"]["status"],"needs-review")
+  self.assertEqual(first["assessment"]["status"],"blocked")
   pair=[p for p in first["pairs"] if p["client"]=="modern-browser" and p["server"]=="server"]
   self.assertEqual(pair[0]["assessment"]["status"],"declared-compatible")
   with tempfile.TemporaryDirectory() as d:

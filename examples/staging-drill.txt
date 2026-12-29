@@ -1,0 +1,14 @@
+Illustrative exercise only. No service was tested.
+
+Service       https://updates.example.org (staging)
+Date          2026-12-15 UTC
+Scope         Firmware download over TLS from the update server to one client
+Family        RSA signatures for TLS authentication
+Start         10:00 UTC, when the staging service stopped using RSA signatures
+Success       The updater authenticates the server and downloads the update
+Time to Distrust    Not reached when the exercise ended at 10:30 UTC
+
+Both endpoints supported ML-DSA-65 signatures. During the drill the server
+presented only its new ML-DSA chain. The updater trusted only the old RSA
+issuer and rejected the replacement chain. Update the staging trust store
+and repeat the exercise. Firmware signature verification was out of scope.

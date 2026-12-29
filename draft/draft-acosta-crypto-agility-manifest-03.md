@@ -1,6 +1,6 @@
 # A Well-Known Crypto-Agility Manifest
 
-`draft-acosta-crypto-agility-manifest-03` | individual Informational proposal | [publication status](https://datatracker.ietf.org/doc/draft-acosta-crypto-agility-manifest/)
+`draft-acosta-crypto-agility-manifest-03` | individual working draft | [publication status](https://datatracker.ietf.org/doc/draft-acosta-crypto-agility-manifest/)
 
 Author: Leon Acosta, QuantaKrypto, leon@quantakrypto.com
 
@@ -8,97 +8,132 @@ Author: Leon Acosta, QuantaKrypto, leon@quantakrypto.com
 
 ## Abstract
 
-This document defines a small JSON discovery manifest for cryptographic migration assessment. It distinguishes declarations, runtime observations and consumer verification, and separates key establishment from authentication. It covers heterogeneous endpoint profiles and evidence references. It does not define cryptographic negotiation, an attestation format, a scoring system, or authority to modify systems.
+This document defines a JSON manifest for publishing a system's cryptographic capabilities, migration plans and evidence references at a well-known HTTPS location. It distinguishes declarations from measurements and treats key establishment and authentication separately. The manifest neither negotiates algorithms nor authorizes changes.
+
+[Minimal example](#minimal-example) · [Data model](#data-model) · [Verification](#observations-and-verification) · [JSON Schema](#json-schema)
 
 ## Introduction
 
-Cryptographic migration decisions need discoverable information about a specific system. A public manifest supplies declarations and evidence references; it cannot establish that every client, device or network path uses the declared algorithms. This individual proposal has no IETF consensus and does not claim universal post-quantum security.
+A service can support hybrid key establishment while its clients still depend on a classical certificate chain. A firmware update can depend on a third set of signing keys. Each migration has its own scope, blockers and evidence.
 
-The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in BCP 14 [RFC2119]
-        [RFC8174] when, and only when, they appear in all capitals, as shown here.
+A producer describes one subject. A consumer checks that subject against local policy and evaluates each claim. This individual proposal defines no scoring system, attestation format or guarantee of fleet coverage. It has no IETF consensus.
+
+The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in BCP 14 [RFC2119](https://www.rfc-editor.org/info/rfc2119) [RFC8174](https://www.rfc-editor.org/info/rfc8174) when, and only when, they appear in all capitals, as shown here.
 
 ## Discovery and Versioning
 
-A producer publishes the manifest at /.well-known/crypto-agility.json on an HTTPS origin, using application/json [RFC8615]
-        [RFC9110]. An origin is a scheme, host and port tuple [RFC6454]. This profile uses port 443 and DNS hostnames. Consumers MUST authenticate the HTTPS server and MUST NOT follow redirects automatically. Publication by an origin establishes only who served the declaration.
+The producer serves one `application/json` representation at `/.well-known/crypto-agility.json` over HTTPS [RFC8615](https://www.rfc-editor.org/info/rfc8615) [RFC9110](https://www.rfc-editor.org/info/rfc9110). This profile uses DNS hostnames and port 443. Consumers MUST authenticate the server and MUST NOT follow redirects automatically.
 
-The relying party MUST configure the expected subject independently. For subject.kind origin, subject.id MUST equal the configured HTTPS origin serialized under [RFC6454]. Other kinds require an independently configured mapping from the discovery origin to the exact subject.id. Consumers MUST NOT infer authority over sibling hosts, repositories, fleets or deployment environments from a shared publisher.
+The relying party MUST configure the expected subject independently. For an origin, `subject.id` MUST equal the configured HTTPS origin serialized under [RFC6454](https://www.rfc-editor.org/info/rfc6454). Other kinds require an independent mapping from the discovery origin to the exact subject identifier. Consumers MUST NOT infer authority over sibling hosts, repositories, fleets or environments from a shared publisher.
 
-The contract identifier is the JSON integer version value 2. Producers serve one representation at the discovery location; consumers MUST reject unsupported versions rather than reinterpret their fields. Any adapter for a separately supported source format MUST retain its evidence provenance and MUST NOT promote a source declaration or score into a runtime observation. There is no downgrade or content-negotiation protocol in this document.
+Consumers MUST reject unsupported versions. There is no version negotiation or downgrade. Adapters for other formats MUST preserve provenance and MUST NOT turn a declaration or score into a runtime observation.
 
-Producers SHOULD supply ETag or Last-Modified validators and Cache-Control. Consumers SHOULD use conditional GET under [RFC9110] and [RFC9111], honor no-store and revalidation directives, and impose a local maximum cache age. A 304 response reuses bytes but MUST NOT extend manifest, evidence or observation validity. HTTP errors and unavailable manifests yield unknown posture, never unsupported cryptography.
+Producers SHOULD send Cache-Control and either ETag or Last-Modified. Consumers SHOULD use conditional GET [RFC9110](https://www.rfc-editor.org/info/rfc9110) [RFC9111](https://www.rfc-editor.org/info/rfc9111), honor no-store and revalidation directives, and cap cache age locally. A 304 response MUST NOT extend manifest, evidence or observation validity. A failed request leaves capabilities unknown.
 
-Optional external change feeds MAY trigger a bounded refresh of the configured discovery origin. This document defines no feed URL, event schema, signing scheme or hash chain. Notifications MUST NOT replace snapshot validation, authorize execution, or redirect evidence fetching. Polling with backoff remains a recovery mechanism.
+External notifications MAY trigger a bounded refresh at the configured origin. They MUST NOT replace validation, authorize execution or redirect evidence retrieval. Polling with backoff handles missed notifications. This document defines no feed protocol.
 
 ## Data Model
 
-The JSON object MUST conform to the schema in Appendix A, using JSON Schema 2020-12 [JSONSCHEMA]
-        [JSONVALIDATION]. Strings are case-sensitive. Unknown properties and duplicate JSON member names MUST be rejected. Producers MUST use UTF-8 [RFC8259]. Documents MUST NOT exceed 1048576 octets or 16 nested containers. Each array has at most 256 entries, except profiles, which has at most 64; strings have at most 2048 Unicode code points unless the schema sets a stricter bound.
+The JSON object MUST conform to the schema in Appendix A (JSON Schema 2020-12 [JSONSCHEMA](https://json-schema.org/draft/2020-12/json-schema-core) [JSONVALIDATION](https://json-schema.org/draft/2020-12/json-schema-validation)). Producers MUST use UTF-8 [RFC8259](https://www.rfc-editor.org/info/rfc8259). Strings are case-sensitive. Consumers MUST reject duplicate member names and unknown properties.
 
-Timestamps use a restricted [RFC3339] form: uppercase T and Z, UTC, zero through six fractional-second digits, and no leap-second value. Consumers MUST validate calendar values and reject expiresAt less than or equal to generatedAt. They MUST NOT treat expired data as current. A local clock-skew allowance MAY be used; the reference consumer permits at most 300 seconds for future timestamps.
+Documents MUST NOT exceed 1048576 octets or 16 nested containers. Arrays hold up to 256 entries, except `profiles`, which holds up to 64. Strings contain at most 2048 Unicode code points unless the schema sets a tighter bound.
 
-Every id MUST be unique within its collection. References in evidenceIds and profileIds MUST resolve within this manifest. Missing references, contradictory supported and unsupported values for one capability, and future observations MUST produce findings rather than a passing security decision.
+Each `id` MUST be unique within its collection. Profile, migration and evidence references MUST resolve in this document. Consumers MUST reject missing references and flag future observations.
 
-The required version is the integer 2 and manifestType is crypto-agility. generatedAt identifies document generation and expiresAt its validity limit. Neither timestamp establishes when any endpoint was measured. subject contains required kind and id; optional environment and commit narrow descriptive context and do not prove deployed code.
+### Subject and Validity
 
-observations is a required array, possibly empty. Each entry contains id, capability, value (supported, unsupported or unknown), method (declared, inferred or observed), observedAt and optional evidenceIds. For declared and inferred methods, observedAt is when the assertion was recorded. Capability names are descriptive identifiers; this document defines no global capability registry. Producers SHOULD use a protocol-specific registered algorithm identifier or an unambiguous implementation name where available.
+Set `version` to the integer 3 and `manifestType` to `crypto-agility`. The required `subject` contains `kind` and `id`. Optional `environment` and `commit` provide context without proving deployment.
 
-evidence is an optional array. Each entry contains id, mediaType, digest and subjectId; uri is optional. subjectId MUST equal manifest subject.id. The digest object contains algorithm (sha-256, sha-384 or sha-512) and the exact lowercase hexadecimal value, respectively 64, 96 or 128 digits [RFC6234]. Hashing covers the complete evidence bytes before parsing or reserialization; HTTP content codings, if used, are removed first. Consumers MUST verify the digest before interpreting evidence. A digest match establishes byte integrity relative to the declaration, not authenticity.
+`generatedAt` and `expiresAt` bound the manifest's lifetime. Measurement times are separate. Use UTC [RFC3339](https://www.rfc-editor.org/info/rfc3339) with uppercase T and Z, optional fractions of one to six digits and no leap seconds. Consumers MUST check calendar values and reject expiry at or before generation. They MUST NOT treat expired data as current. A consumer MAY allow clock skew. The reference manifest verifier allows future timestamps up to 300 seconds ahead.
 
-profiles is a nonempty array of declared endpoint capability classes. Each contains id, endpointRole (client, server, peer or gateway), deviceClass, protocol, keyEstablishment, authentication and fallback (deny-classical, allow-classical or unknown). Empty algorithm arrays mean unspecified inventory, not demonstrated absence of support. Optional constraints are human-readable limitations; evidenceIds link supporting evidence. The schema lists device classes including browsers, mobile devices, servers, IoT, embedded and industrial devices.
+### Endpoint Profiles
 
-migration is a required array, possibly empty. Each entry contains id, usage and status. Status values are unknown, planned, blocked, in-progress, validated and deployed. Optional algorithm, target, deadline, profileIds, evidenceIds and blockers describe the plan. A producer claiming validated or deployed MUST supply evidenceIds; the consumer MUST independently verify relevant validation or deployment evidence before relying on that claim.
+Each entry in the nonempty `profiles` array declares an `id`, `endpointRole` (client, server, peer or gateway), `deviceClass`, `protocol`, `keyEstablishment`, `authentication` and `fallback` (deny-classical, allow-classical or unknown).
 
-policies and exceptions are optional descriptive records, not remotely granted policy authority. Policy entries contain id, scope, source and optional effectiveAt. Exception entries contain findingId, reason, expiresAt and optional owner. Consumers MUST NOT use a manifest-supplied policy or exception to suppress a security finding without separate local authorization; expired or unowned exceptions are not valid enforcement exceptions.
+The `fallback` field describes whether the endpoint allows classical-only key establishment. It says nothing about the authentication algorithm. Empty algorithm arrays leave support unspecified. Optional `constraints` describe limitations such as firmware dependencies. Optional `evidenceIds` link supporting material.
+
+### Observations and Evidence
+
+The required `observations` array may be empty. Each observation records `id`, `capability`, `value` (supported, unsupported or unknown), `method` and `observedAt`. For declared or inferred claims, the timestamp records when the assertion was made. A runtime observation records the measurement time and requires at least one entry in `evidenceIds`.
+
+An optional `profileId` limits a claim to one endpoint profile. Otherwise the claim describes the subject. Consumers MUST flag supported and unsupported values for the same capability in the same scope. Producers SHOULD use registered protocol identifiers or unambiguous implementation names.
+
+Each entry in the optional `evidence` array contains `id`, `purpose`, `mediaType`, `digest`, `subjectId` and optionally `uri`. The `subjectId` MUST equal `subject.id`. The digest pairs `algorithm` (sha-256, sha-384 or sha-512) with a lowercase hexadecimal `value` of 64, 96 or 128 digits respectively [RFC6234](https://www.rfc-editor.org/info/rfc6234).
+
+Profile references MUST point to evidence with purpose `inventory` or `observation`. Runtime observations MUST reference `observation` evidence. A source scan uses `source`. Evidence for a `drill`, `validation` or `deployment` MUST identify the related change with `migrationId`.
+
+Remove HTTP content codings, then hash the complete evidence bytes before parsing or reserialization. Consumers MUST verify the digest before interpreting the evidence. A match establishes byte integrity relative to the declaration. Authenticity requires a separate check.
+
+### Migration, Policies and Exceptions
+
+The required `migration` array may be empty. Each entry identifies one change by `id`, `usage`, `target` and a nonempty list of affected `profileIds`. Optional `algorithm` describes current use. Optional `deadline` gives the intended deployment time.
+
+Set `status` to unknown, planned, blocked, in-progress, validated or deployed. A blocked entry MUST list `blockers` and propose a `nextAction`. Consumers MUST treat these as untrusted text and MUST NOT execute instructions from the manifest.
+
+Migration `evidenceIds` MUST refer to validation or deployment evidence for this change. A validated or deployed claim MUST include evidence of the corresponding purpose. Consumers MUST independently verify the relevant evidence before relying on a claim.
+
+An optional `drill` records a recovery exercise. Its `evidenceId` MUST reference drill evidence for this change. Its `endedAt` MUST follow `startedAt` and MUST NOT exceed `generatedAt`. Set `outcome` to `recovered` if all affected functions recovered at the recorded end. Otherwise use `not-reached`. In that case the elapsed time measures only the exercise window. Drill evidence alone cannot establish validation or deployment.
+
+Optional `policies` describe `id`, `scope`, `source` and optionally `effectiveAt`. Optional `exceptions` record `findingId`, `reason`, `expiresAt` and optionally `owner`. Consumers MUST NOT suppress findings based on either collection without separate local authorization. Expired or unowned exceptions are invalid for enforcement.
 
 ## Observations and Verification
 
-Declared means an operator assertion. Inferred means a tool derived a conclusion, for example from a source scan. Observed means a runtime measurement was performed and requires at least one evidence reference. This producer-supplied label is not evidence verification. Independently verified is a consumer result and is deliberately not a manifest method value.
+The producer sets `method` to `declared` for an assertion, `inferred` for a deduction such as a source scan, or `observed` for a runtime measurement. Only the consumer can report independent verification.
 
-Before accepting observed evidence, consumers MUST verify subject, scope, acquisition time, freshness and provenance against locally configured policy. They MUST impose a maximum measurement age even when the manifest is still fresh. The reference consumer uses 86400 seconds by default. Stale, unavailable, incomplete or conflicting evidence cannot establish current protection.
+Before accepting observed evidence, consumers MUST check the subject, scope, acquisition time, freshness and provenance against local policy. They MUST bound measurement age independently of manifest expiry. The reference default is 86400 seconds. Stale, missing, incomplete or conflicting evidence cannot establish current protection.
 
-Consumers that accept signed evidence MUST use an existing signature or attestation format with a documented application profile. They MUST constrain algorithms, verify signatures with independently configured issuer keys, and validate issuer authorization, audience, purpose, subject and validity. Replay handling MUST bind accepted statement identifiers or freshness checkpoints to the issuer and subject in protected durable state. Loss of that state requires explicit recovery; a newly issued wrapper MUST NOT refresh an old measurement. [RFC8725] describes relevant JWT validation requirements. No signature format or mandatory signature algorithm is introduced here.
+### Signed Statements
 
-A trusted signature authenticates what an issuer asserted, not the truth or completeness of that assertion. Independent verification requires a relying party to evaluate measurement evidence or repeat the measurement through a trusted process. A consumer MUST report which of signature authenticity, evidence integrity, measurement validity and independent corroboration it actually checked.
+Consumers accepting signed evidence MUST use an existing signature or attestation format with a documented application profile. They MUST restrict algorithms, verify signatures with independently configured keys and validate issuer authorization, audience, purpose, subject and validity. See [RFC8725](https://www.rfc-editor.org/info/rfc8725) for JWT validation.
 
-For TLS 1.3 [RFC8446], a claim of hybrid key establishment MUST identify the negotiated group from a completed authenticated connection. An offered group, cipher-suite name or self-reported capability is insufficient. Certificate-chain validation, reference-identity matching and handshake authentication MUST succeed. The probe configuration, endpoint identity, time and group MUST be bound to the evidence. Authentication algorithms MUST be assessed separately: hybrid key establishment does not make an RSA or ECDSA certificate post-quantum secure.
+Replay checks MUST bind accepted statement identifiers or freshness checkpoints to the issuer and subject in protected durable state. Losing this state requires explicit recovery. Reissuing a statement MUST NOT refresh the underlying measurement.
 
-A classical-only negotiation MUST be reported as classical. Testing a classical-only peer distinguishes permitted fallback from a deny-classical policy; it does not prove resistance to every active downgrade attack. Implementations MUST rely on protocol-native authenticated negotiation and MUST NOT construct hybrid cryptography from manifest fields.
+The reference implementation accepts Ed25519 or ML-DSA-65 under local key and algorithm policy. Its ML-DSA-65 JWS profile uses pure ML-DSA with an empty context [RFC9964](https://www.rfc-editor.org/info/rfc9964) and imports public keys per [RFC9881](https://www.rfc-editor.org/info/rfc9881). This document mandates no signature algorithm.
 
-The reference implementation accepts Ed25519 or ML-DSA-65 signatures under an explicit local key-algorithm policy. ML-DSA-65 JWS uses [RFC9964] with an empty context and pure ML-DSA, not HashML-DSA. Its public-key import follows [RFC9881]. An existing signing authority can issue this standard envelope without moving its private key. Successful signature verification does not verify the signed measurement.
+A signature authenticates the issuer's assertion. Independent corroboration requires evaluating the evidence or repeating the measurement through a trusted process. Consumers MUST report which checks they performed for signature authenticity, evidence integrity, measurement validity and independent corroboration.
+
+### TLS Measurements
+
+For TLS 1.3 [RFC9846](https://www.rfc-editor.org/info/rfc9846), a measured hybrid key establishment claim MUST identify the negotiated group on a completed authenticated connection. Examples include `X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` [RFC10024](https://www.rfc-editor.org/info/rfc10024). An offer, cipher suite or declaration alone is insufficient.
+
+Certificate chain validation, reference identity matching and handshake authentication MUST succeed. Evidence MUST bind the probe configuration, endpoint identity, time and group. Consumers MUST assess authentication separately. A hybrid exchange can still use an RSA or ECDSA certificate.
+
+A classical negotiation MUST be reported as classical. A completed handshake with a classical-only offer demonstrates acceptance for that connection. Neither a failed connection nor a successful hybrid-only offer establishes that the server refuses classical groups. Implementations MUST rely on authenticated protocol negotiation and MUST NOT construct hybrid cryptography from manifest fields.
 
 ## Compatibility and Monitoring
 
-Compatibility from profile intersection is only declared compatibility. A consumer MUST NOT infer interoperability from deviceClass alone. Empty inventories, unresolved firmware or resource constraints and untested authentication trust yield unknown. A definite protocol mismatch or absence of common declared algorithms can be reported as a declared mismatch. Real interoperability requires measurements on each relevant software, firmware and trust-store combination.
+Profile comparison establishes only declared compatibility. Consumers MUST NOT infer interoperability from `deviceClass` alone. Protocol differences or disjoint algorithm sets can indicate a mismatch. Incomplete inventories, unresolved constraints and untested trust leave actual interoperability unknown. Test each relevant software, firmware and trust-store combination.
 
-A gateway that terminates TLS creates separate hops. A successful browser-to-gateway test MUST NOT establish gateway-to-device protection. Offline or constrained devices SHOULD be represented through an authenticated fleet gateway with explicit connectivity constraints; missing telemetry is unknown. This document supplies no device enrollment protocol and no guarantee of inventory coverage.
+A browser-to-gateway test MUST NOT establish protection between a TLS-terminating gateway and a device. Producers SHOULD represent offline or constrained devices through an authenticated fleet gateway with explicit connectivity constraints. Missing telemetry leaves their status unknown.
 
-Monitors SHOULD detect expired evidence, changed algorithms, classical fallback, missing profiles and invalid snapshots. They SHOULD preserve the last valid baseline when new input fails, distinguish failure from recovery, and emit actionable, deduplicated local alerts. State MUST be scoped to the subject and protected against unauthorized modification and rollback to the extent provided by the local platform. A manifest does not authorize a monitor to change firmware, keys, software or network policy.
+Monitors SHOULD detect expired evidence, changed algorithms, classical fallback, missing profiles and invalid snapshots. They SHOULD retain the last valid baseline on failure, distinguish recovery and deduplicate actionable local alerts. State MUST be scoped to the subject and protected against unauthorized changes and rollback to the extent the platform permits. A manifest never authorizes changes to firmware, keys, software or network policy.
 
 ## Security and Privacy Considerations
 
-All public content is untrusted, including signed content from a compromised issuer. Consumers MUST bound retrieval time, response bytes, parsing, evidence size and retries, and defend against server-side request forgery, DNS rebinding and unsafe redirects. Network destinations MUST be independently authorized. Public discovery MUST NOT automatically fetch private addresses, local file references or issuer-supplied keys. Locally provisioned evidence directories MAY be used by offline tools with path confinement.
+Treat public content as untrusted, even if signed. Consumers MUST bound retrieval time, response bytes, parsing, evidence size and retries, and defend against server-side request forgery, DNS rebinding and unsafe redirects. Network destinations MUST be authorized independently. Public discovery MUST NOT automatically fetch private addresses, local files or issuer-supplied keys. Offline tools MAY use locally provisioned evidence directories with path confinement.
 
-URLs, descriptive strings and constraints MUST NOT be executed or interpreted as instructions. Public manifests SHOULD omit secrets, internal hostnames, device identifiers and detailed vulnerability inventories. Producers should assess the privacy impact of exposing migration gaps and change cadence. Consumers MUST NOT equate scores, declarations, signatures or successful sample measurements with comprehensive security or regulatory compliance.
+Consumers MUST NOT treat URLs, text or constraints as executable instructions. Public manifests SHOULD omit secrets, internal hostnames, device identifiers and detailed vulnerability inventories. Consider what migration gaps and update frequency reveal. Consumers MUST NOT equate scores, declarations, signatures or sample measurements with comprehensive security or regulatory compliance.
 
 ## IANA Considerations
 
-This document proposes provisional registration of the following well-known URI under [RFC8615]. Registration is requested, not assumed to have been approved.
+This document proposes provisional registration of the following well-known URI under [RFC8615](https://www.rfc-editor.org/info/rfc8615). Registration is requested, not assumed to have been approved.
 
 URI suffix: crypto-agility.json. Change controller: Leon Acosta (leon@quantakrypto.com). Specification document: this document, Sections 2 and 3. Status: provisional. Related information: HTTPS on port 443, DNS hostnames, application/json. No additional path components, query parameters or fragment identifiers are defined.
 
 ## JSON Schema
 
-This schema is normative. Cross-reference resolution, time ordering, uniqueness of record identifiers, subject binding and evidence verification also require the semantic checks specified above. The schema is bundled; validators MUST NOT fetch schemas selected by an untrusted manifest.
+This schema is normative. Check references, time ordering, unique identifiers, subject binding and evidence separately. Use the bundled schema. Validators MUST NOT fetch schemas selected by an untrusted manifest.
+
+<details>
+<summary>Show the full v3 schema</summary>
 
 ```json
 {
   "$schema":"https://json-schema.org/draft/2020-12/schema",
-  "title":"Crypto-Agility Manifest version 2",
+  "title":"Crypto-Agility Manifest version 3",
   "type":"object",
   "additionalProperties":false,
-  "required":
-  [
+  "required":[
     "version",
     "manifestType",
     "generatedAt",
@@ -108,39 +143,18 @@ This schema is normative. Cross-reference resolution, time ordering, uniqueness 
     "migration",
     "profiles"
   ],
-  "properties":
-  {
-    "version":{"const":2},
+  "properties":{
+    "version":{"const":3},
     "manifestType":{"const":"crypto-agility"},
-    "generatedAt":
-    {
-      "type":"string",
-      "format":"date-time",
-      "minLength":1,
-      "maxLength":2048,
-      "pattern":
-"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
-    },
-    "expiresAt":
-    {
-      "type":"string",
-      "format":"date-time",
-      "minLength":1,
-      "maxLength":2048,
-      "pattern":
-"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
-    },
-    "subject":
-    {
+    "generatedAt":{"$ref":"#/$defs/timestamp"},
+    "expiresAt":{"$ref":"#/$defs/timestamp"},
+    "subject":{
       "type":"object",
       "additionalProperties":false,
       "required":["kind","id"],
-      "properties":
-      {
-        "kind":
-        {
-          "enum":
-          [
+      "properties":{
+        "kind":{
+          "enum":[
             "origin",
             "service",
             "repository",
@@ -148,135 +162,135 @@ This schema is normative. Cross-reference resolution, time ordering, uniqueness 
             "device-fleet"
           ]
         },
-        "id":{"type":"string","minLength":1,"maxLength":2048},
-        "environment":
-        {"type":"string","minLength":1,"maxLength":2048},
-        "commit":{"type":"string","minLength":1,"maxLength":2048}
+        "id":{"$ref":"#/$defs/text"},
+        "environment":{"$ref":"#/$defs/text"},
+        "commit":{"$ref":"#/$defs/text"}
       }
     },
-    "observations":
-    {
+    "observations":{
       "type":"array",
-      "items":
-      {
+      "items":{
         "type":"object",
         "additionalProperties":false,
-        "required":["id","capability","value","method","observedAt"],
-        "properties":
-        {
-          "id":{"type":"string","minLength":1,"maxLength":2048},
-          "capability":
-          {"type":"string","minLength":1,"maxLength":2048},
+        "required":[
+          "id",
+          "capability",
+          "value",
+          "method",
+          "observedAt"
+        ],
+        "properties":{
+          "id":{"$ref":"#/$defs/text"},
+          "capability":{"$ref":"#/$defs/text"},
           "value":{"enum":["supported","unsupported","unknown"]},
           "method":{"enum":["observed","inferred","declared"]},
-          "observedAt":
-          {
-            "type":"string",
-            "format":"date-time",
-            "minLength":1,
-            "maxLength":2048,
-            "pattern":
-"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
-          },
-          "evidenceIds":
-          {
-            "type":"array",
-            "items":{"type":"string","minLength":1,"maxLength":2048},
-            "maxItems":256,
-            "uniqueItems":true
-          }
+          "observedAt":{"$ref":"#/$defs/timestamp"},
+          "evidenceIds":{"$ref":"#/$defs/references"},
+          "profileId":{"$ref":"#/$defs/text"}
         }
       },
       "maxItems":256
     },
-    "evidence":
-    {
+    "evidence":{
       "type":"array",
-      "items":
-      {
+      "items":{
         "type":"object",
         "additionalProperties":false,
-        "required":["id","mediaType","digest","subjectId"],
-        "properties":
-        {
-          "id":{"type":"string","minLength":1,"maxLength":2048},
-          "uri":
-          {
+        "required":[
+          "id",
+          "mediaType",
+          "digest",
+          "subjectId",
+          "purpose"
+        ],
+        "properties":{
+          "id":{"$ref":"#/$defs/text"},
+          "uri":{
             "type":"string",
             "format":"uri",
             "minLength":1,
             "maxLength":2048
           },
-          "mediaType":
-          {"type":"string","minLength":1,"maxLength":2048},
-          "digest":
-          {
+          "mediaType":{"$ref":"#/$defs/text"},
+          "digest":{
             "type":"object",
             "additionalProperties":false,
             "required":["algorithm","value"],
-            "properties":
-            {
+            "properties":{
               "algorithm":{"enum":["sha-256","sha-384","sha-512"]},
-              "value":
-              {
+              "value":{
                 "type":"string",
                 "pattern":"^[0-9a-f]+$",
                 "minLength":1,
                 "maxLength":2048
               }
             },
-            "allOf":
-            [
+            "allOf":[
               {
-                "if":
-                {"properties":{"algorithm":{"const":"sha-256"}}},
-                "then":
-                {
-                  "properties":
-                  {"value":{"minLength":64,"maxLength":64}}
+                "if":{
+                  "properties":{"algorithm":{"const":"sha-256"}}
+                },
+                "then":{
+                  "properties":{
+                    "value":{"minLength":64,"maxLength":64}
+                  }
                 }
               },
               {
-                "if":
-                {"properties":{"algorithm":{"const":"sha-384"}}},
-                "then":
-                {
-                  "properties":
-                  {"value":{"minLength":96,"maxLength":96}}
+                "if":{
+                  "properties":{"algorithm":{"const":"sha-384"}}
+                },
+                "then":{
+                  "properties":{
+                    "value":{"minLength":96,"maxLength":96}
+                  }
                 }
               },
               {
-                "if":
-                {"properties":{"algorithm":{"const":"sha-512"}}},
-                "then":
-                {
-                  "properties":
-                  {"value":{"minLength":128,"maxLength":128}}
+                "if":{
+                  "properties":{"algorithm":{"const":"sha-512"}}
+                },
+                "then":{
+                  "properties":{
+                    "value":{"minLength":128,"maxLength":128}
+                  }
                 }
               }
             ]
           },
-          "subjectId":
-          {"type":"string","minLength":1,"maxLength":2048}
-        }
+          "subjectId":{"$ref":"#/$defs/text"},
+          "purpose":{
+            "enum":[
+              "inventory",
+              "source",
+              "observation",
+              "drill",
+              "validation",
+              "deployment"
+            ]
+          },
+          "migrationId":{"$ref":"#/$defs/text"}
+        },
+        "if":{
+          "properties":{
+            "purpose":{"enum":["drill","validation","deployment"]}
+          }
+        },
+        "then":{"required":["migrationId"]},
+        "else":{"not":{"required":["migrationId"]}}
       },
       "maxItems":256
     },
-    "migration":
-    {
+    "migration":{
       "type":"array",
-      "items":
-      {
+      "items":{
         "type":"object",
         "additionalProperties":false,
-        "required":["id","usage","status"],
-        "properties":
-        {
-          "id":{"type":"string","minLength":1,"maxLength":2048},
-          "usage":
-          {
-            "enum":
-            [
+        "required":["id","usage","status","target","profileIds"],
+        "properties":{
+          "id":{"$ref":"#/$defs/text"},
+          "usage":{
+            "enum":[
               "key-establishment",
               "authentication",
               "signature",
@@ -284,13 +298,10 @@ This schema is normative. Cross-reference resolution, time ordering, uniqueness 
               "other"
             ]
           },
-          "algorithm":
-          {"type":"string","minLength":1,"maxLength":2048},
-          "target":{"type":"string","minLength":1,"maxLength":2048},
-          "status":
-          {
-            "enum":
-            [
+          "algorithm":{"$ref":"#/$defs/text"},
+          "target":{"$ref":"#/$defs/text"},
+          "status":{
+            "enum":[
               "unknown",
               "planned",
               "blocked",
@@ -299,49 +310,47 @@ This schema is normative. Cross-reference resolution, time ordering, uniqueness 
               "deployed"
             ]
           },
-          "deadline":
-          {
-            "type":"string",
-            "format":"date-time",
-            "minLength":1,
-            "maxLength":2048,
-            "pattern":
-"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
-          },
-          "profileIds":
-          {
+          "deadline":{"$ref":"#/$defs/timestamp"},
+          "profileIds":{"$ref":"#/$defs/references","minItems":1},
+          "evidenceIds":{"$ref":"#/$defs/references"},
+          "blockers":{
             "type":"array",
-            "items":{"type":"string","minLength":1,"maxLength":2048},
-            "maxItems":256,
-            "uniqueItems":true
-          },
-          "evidenceIds":
-          {
-            "type":"array",
-            "items":{"type":"string","minLength":1,"maxLength":2048},
-            "maxItems":256,
-            "uniqueItems":true
-          },
-          "blockers":
-          {
-            "type":"array",
-            "items":{"type":"string","minLength":1,"maxLength":2048},
+            "items":{"$ref":"#/$defs/text"},
             "maxItems":256
+          },
+          "nextAction":{"$ref":"#/$defs/text"},
+          "drill":{
+            "type":"object",
+            "additionalProperties":false,
+            "required":[
+              "startedAt",
+              "endedAt",
+              "outcome",
+              "evidenceId"
+            ],
+            "properties":{
+              "startedAt":{"$ref":"#/$defs/timestamp"},
+              "endedAt":{"$ref":"#/$defs/timestamp"},
+              "outcome":{"enum":["recovered","not-reached"]},
+              "evidenceId":{"$ref":"#/$defs/text"}
+            }
           }
+        },
+        "if":{"properties":{"status":{"const":"blocked"}}},
+        "then":{
+          "required":["blockers","nextAction"],
+          "properties":{"blockers":{"minItems":1}}
         }
       },
       "maxItems":256
     },
-    "profiles":
-    {
+    "profiles":{
       "type":"array",
       "minItems":1,
-      "items":
-      {
+      "items":{
         "type":"object",
         "additionalProperties":false,
-        "required":
-        [
+        "required":[
           "id",
           "endpointRole",
           "deviceClass",
@@ -350,15 +359,13 @@ This schema is normative. Cross-reference resolution, time ordering, uniqueness 
           "authentication",
           "fallback"
         ],
-        "properties":
-        {
-          "id":{"type":"string","minLength":1,"maxLength":2048},
-          "endpointRole":
-          {"enum":["client","server","peer","gateway"]},
-          "deviceClass":
-          {
-            "enum":
-            [
+        "properties":{
+          "id":{"$ref":"#/$defs/text"},
+          "endpointRole":{
+            "enum":["client","server","peer","gateway"]
+          },
+          "deviceClass":{
+            "enum":[
               "browser",
               "mobile",
               "desktop",
@@ -370,89 +377,57 @@ This schema is normative. Cross-reference resolution, time ordering, uniqueness 
               "other"
             ]
           },
-          "protocol":
-          {"type":"string","minLength":1,"maxLength":2048},
-          "keyEstablishment":
-          {
+          "protocol":{"$ref":"#/$defs/text"},
+          "keyEstablishment":{
             "type":"array",
-            "items":{"type":"string","minLength":1,"maxLength":2048},
+            "items":{"$ref":"#/$defs/text"},
             "maxItems":256,
             "uniqueItems":true
           },
-          "authentication":
-          {
+          "authentication":{
             "type":"array",
-            "items":{"type":"string","minLength":1,"maxLength":2048},
+            "items":{"$ref":"#/$defs/text"},
             "maxItems":256,
             "uniqueItems":true
           },
-          "fallback":
-          {"enum":["deny-classical","allow-classical","unknown"]},
-          "constraints":
-          {
+          "fallback":{
+            "enum":["deny-classical","allow-classical","unknown"]
+          },
+          "constraints":{
             "type":"array",
-            "items":{"type":"string","minLength":1,"maxLength":2048},
+            "items":{"$ref":"#/$defs/text"},
             "maxItems":256
           },
-          "evidenceIds":
-          {
-            "type":"array",
-            "items":{"type":"string","minLength":1,"maxLength":2048},
-            "maxItems":256,
-            "uniqueItems":true
-          }
+          "evidenceIds":{"$ref":"#/$defs/references"}
         }
       },
       "maxItems":64
     },
-    "policies":
-    {
+    "policies":{
       "type":"array",
-      "items":
-      {
+      "items":{
         "type":"object",
         "required":["id","scope","source"],
-        "properties":
-        {
-          "id":{"type":"string","minLength":1,"maxLength":2048},
-          "scope":{"type":"string","minLength":1,"maxLength":2048},
-          "source":{"type":"string","minLength":1,"maxLength":2048},
-          "effectiveAt":
-          {
-            "type":"string",
-            "format":"date-time",
-            "minLength":1,
-            "maxLength":2048,
-            "pattern":
-"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
-          }
+        "properties":{
+          "id":{"$ref":"#/$defs/text"},
+          "scope":{"$ref":"#/$defs/text"},
+          "source":{"$ref":"#/$defs/text"},
+          "effectiveAt":{"$ref":"#/$defs/timestamp"}
         },
         "additionalProperties":false
       },
       "maxItems":256
     },
-    "exceptions":
-    {
+    "exceptions":{
       "type":"array",
-      "items":
-      {
+      "items":{
         "type":"object",
         "required":["findingId","reason","expiresAt"],
-        "properties":
-        {
-          "findingId":
-          {"type":"string","minLength":1,"maxLength":2048},
-          "reason":{"type":"string","minLength":1,"maxLength":2048},
-          "owner":{"type":"string","minLength":1,"maxLength":2048},
-          "expiresAt":
-          {
-            "type":"string",
-            "format":"date-time",
-            "minLength":1,
-            "maxLength":2048,
-            "pattern":
-"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
-          }
+        "properties":{
+          "findingId":{"$ref":"#/$defs/text"},
+          "reason":{"$ref":"#/$defs/text"},
+          "owner":{"$ref":"#/$defs/text"},
+          "expiresAt":{"$ref":"#/$defs/timestamp"}
         },
         "additionalProperties":false
       },
@@ -460,17 +435,41 @@ This schema is normative. Cross-reference resolution, time ordering, uniqueness 
     }
   },
   "$id":
-  "https://quantakrypto.com/schema/crypto-agility-v2.schema.json"
+  "https://quantakrypto.com/schema/crypto-agility-v3.schema.json",
+  "$defs":{
+    "text":{
+      "type":"string",
+      "minLength":1,
+      "maxLength":2048,
+      "pattern":"\\S"
+    },
+    "timestamp":{
+      "type":"string",
+      "format":"date-time",
+      "minLength":1,
+      "maxLength":2048,
+      "pattern":
+  "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
+    },
+    "references":{
+      "type":"array",
+      "items":{"$ref":"#/$defs/text"},
+      "maxItems":256,
+      "uniqueItems":true
+    }
+  }
 }
 ```
 
+</details>
+
 ## Minimal Example
 
-This example has no runtime measurements. Its profile is a declaration, not demonstrated compatibility or security.
+This origin declares one TLS server. Its algorithm inventory and fallback behavior are unknown. It supplies no runtime measurements.
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "manifestType": "crypto-agility",
   "generatedAt": "2026-10-11T10:00:00Z",
   "expiresAt": "2026-10-12T10:00:00Z",
@@ -510,7 +509,8 @@ This example has no runtime measurements. Its profile is a declaration, not demo
 
 ## Informative References
 
-- [RFC8446] [The Transport Layer Security (TLS) Protocol Version 1.3](https://www.rfc-editor.org/info/rfc8446)
+- [RFC9846] [The Transport Layer Security (TLS) Protocol Version 1.3](https://www.rfc-editor.org/info/rfc9846)
+- [RFC10024] [Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3](https://www.rfc-editor.org/info/rfc10024)
 - [RFC8725] [JSON Web Token Best Current Practices](https://www.rfc-editor.org/info/rfc8725)
 - [RFC9964] [ML-DSA for JSON Object Signing and Encryption (JOSE) and CBOR Object Signing and Encryption (COSE)](https://www.rfc-editor.org/info/rfc9964)
 - [RFC9881] [Internet X.509 Public Key Infrastructure -- Algorithm Identifiers for the Module-Lattice-Based Digital Signature Algorithm (ML-DSA)](https://www.rfc-editor.org/info/rfc9881)

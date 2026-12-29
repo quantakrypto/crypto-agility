@@ -106,12 +106,12 @@ class IngestionTests(unittest.TestCase):
         from tools.monitor import run_once
         root = Path(__file__).resolve().parents[1]
         directory = Path(self.temp.name)
-        manifest = json.loads((root/'examples/crypto-agility-v2.json').read_text())
+        manifest = json.loads((root/'examples/crypto-agility-v3.json').read_text())
         manifest['subject']['id'] = 'https://example.org'
         raw = json.dumps(manifest).encode()
         manifest_path = directory/'manifest.json'
         manifest_path.write_bytes(raw)
-        schema = json.loads((root/'schema/crypto-agility-v2.schema.json').read_text())
+        schema = json.loads((root/'schema/crypto-agility-v3.schema.json').read_text())
         claims = copy.deepcopy(self.claims)
         claims['snapshotDigest'] = 'sha256:' + hashlib.sha256(raw).hexdigest()
         evidence = {'audience':'monitor','replay_store':self.store}

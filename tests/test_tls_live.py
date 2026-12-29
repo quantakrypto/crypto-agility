@@ -93,9 +93,16 @@ class LiveTLSTests(unittest.TestCase):
             if os.environ.get('REQUIRE_HYBRID_TLS') == '1':
                 self.fail('Required OpenSSL X25519MLKEM768 support is unavailable')
             self.skipTest('OpenSSL lacks X25519MLKEM768; CI requires OpenSSL 3.5+')
-        hybrid = self.run_connection('X25519MLKEM768:X25519', ['X25519MLKEM768', 'X25519'])
-        self.assertTrue(hybrid['hybridKexVerified'], hybrid)
-        self.assertFalse(hybrid['authenticationPqcVerified'])
+        for group in ('X25519MLKEM768', 'SecP256r1MLKEM768', 'SecP384r1MLKEM1024'):
+            with self.subTest(group=group):
+                hybrid = self.run_connection(group + ':X25519', [group, 'X25519'])
+                self.assertEqual(hybrid['negotiatedGroup'], group)
+                self.assertTrue(hybrid['hybridKexVerified'], hybrid)
+                self.assertFalse(hybrid['authenticationPqcVerified'])
+        classical = self.run_connection('X25519MLKEM768:X25519', ['X25519'])
+        self.assertEqual(classical['status'], 'verified-connection')
+        self.assertEqual(classical['negotiatedGroup'], 'X25519')
+        self.assertFalse(classical['classicalFallbackObserved'])
         fallback = self.run_connection('X25519', ['X25519MLKEM768', 'X25519'])
         self.assertTrue(fallback['classicalFallbackObserved'], fallback)
         self.assertFalse(fallback['hybridKexVerified'])

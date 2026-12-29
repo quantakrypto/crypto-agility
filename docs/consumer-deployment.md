@@ -1,20 +1,43 @@
 # Persistent authenticated consumer
 
-`python -m tools.consumer` wraps the existing monitor, authenticated ingestion, replay store and durable pending-alert outbox. It does not sign evidence, establish trust, send alerts or infer a delivery destination. Installation is prepared; production activation requires an operator-approved issuer/key status, subject/audience policy and alert destination with tested delivery and acknowledgment. A successfully running process or an output line is not proof that an observation was accepted or an alert delivered.
+`tools.consumer` reads a local observation bundle, verifies it against operator policy and saves alerts for delivery. It runs offline. A separate process handles [email delivery](#durable-email-delivery). A running process alone proves neither acceptance nor delivery.
+
+## Moving to v3
+
+The consumer accepts v3 manifests only. Keep existing replay history and pending alerts. The operator configuration and signed observation formats have their own versions.
+
+1. Generate a fresh declaration from current inventory. Give each migration an explicit target and affected profiles. Bind each drill, validation or deployment record to its migration.
+2. Review the declaration with the [offline verifier](../README.md#try-it-offline). Collect a fresh observation and sign the digests of the new manifest and transcript. Changing only the version invalidates the old binding.
+3. Stage the complete bundle with the new consumer. Coordinate the publisher and consumer switch. Compare the served bytes and confirm a fresh authenticated measurement, the expected findings and the alert queue.
+
+A rejected manifest leaves the last valid assessment intact. A blocked migration remains visible even when a collector authenticates a successful handshake.
 
 ## Inputs and publication
 
-Provision separate absolute paths for the configuration, bundle root and persistent state directory. Every input directory must be owned by the consumer account and mode 0700; input files must be owner-only regular files (0600), with exactly one link. No symlink path components, selectors, bundle directories or files are accepted. Use resolved physical paths on systems with conventional symlink ancestors. The consumer never creates input directories, alters their permissions, downloads keys or creates an issuer identity. The publisher and privileged operators are trusted to manage these private directories; another process running as that same account can modify them.
+Use separate absolute paths for configuration, bundles and state. Provision them under the consumer account with owner-only directories (0700) and single-link regular files (0600). Resolve physical paths first. The consumer rejects symlinks in any component and cannot protect against another process with the same account or root access.
 
-A bundle contains exactly `manifest.json`, `observation.jwt` and `transcript.txt`. The manifest must explicitly use version 2 with `subject.kind` equal to `origin` and `subject.id` equal to the configured canonical HTTPS origin. A qScan repository manifest must not be relabeled as origin evidence. Device compatibility remains unknown or declared unless representative measurements exist. The JWT must bind the SHA-256 digest of the exact manifest bytes. Reading a local committed bundle does not prove that a public HTTPS endpoint currently serves those bytes; independently compare the deployed response digest during publication acceptance.
+Each immutable bundle contains exactly three files.
 
-Compute the bundle name as lowercase SHA-256 of UTF-8 compact JSON mapping each of the three filenames to its lowercase content SHA-256, sorted by filename, without trailing newline. For example, the hash input has the form `{"manifest.json":"<64hex>","observation.jwt":"<64hex>","transcript.txt":"<64hex>"}`. This is an immutable content commitment, not a new signature format or ledger chain identifier. The issuer transaction should retain the exact files and commitment for delivery recovery.
+| File | Required content |
+| --- | --- |
+| `manifest.json` | JSON v3 for `subject.kind: origin` with the exact configured HTTPS origin as `subject.id`. Keep qScan repository data separate. |
+| `observation.jwt` | A [signed observation](signed-observations.md) binding the exact manifest and transcript digests. |
+| `transcript.txt` | The unchanged [collector diagnostics](observatory-integration.md). |
 
-Write files to a new private staging directory, fsync every file, rename the complete directory to its 64-hex commitment under the bundle root, then fsync the root. Do not overwrite an existing committed directory. Write the commitment plus one optional newline to a private temporary selector, fsync it, atomically rename it to `current`, and fsync the root again. Retain the previously selected directory until no reader needs it. Never publish files individually into a selected directory. The consumer reads the selector once, opens that directory without following links, reads bounded file bytes and verifies their commitment before authentication; a selector change cannot mix transactions. Modified content fails closed.
+1. Compute the lowercase SHA-256 of each file. Serialize the following mapping as compact UTF-8 JSON, sorted by filename, with no trailing newline. Use the lowercase SHA-256 of those bytes as the bundle directory name. Retain the files and name for recovery.
+
+   ```json
+   {"manifest.json":"<64hex>","observation.jwt":"<64hex>","transcript.txt":"<64hex>"}
+   ```
+
+2. Write all files in a new private staging directory and fsync each file. Rename the complete directory to its computed name under the bundle root and fsync the root. Never overwrite a committed directory or change individual files inside one.
+3. Write the name and an optional newline to a private temporary selector. Fsync it, rename it atomically to `current` and fsync the root again. Retain the previous directory until existing readers finish.
+
+The consumer reads `current` once and checks the file hashes before authentication. Independently compare the public HTTPS response digest when verifying publication. A local bundle cannot establish what a public endpoint serves.
 
 ## Operator configuration
 
-`config.json` contains exactly these fields. Replace placeholders with independently approved values. The example intentionally cannot activate a consumer:
+Provision exactly one approved issuer, key, subject, audience and purpose. This `config.json` template deliberately leaves the key status unknown. Its configuration version is independent of the manifest version.
 
 ```json
 {
@@ -44,29 +67,36 @@ Write files to a new private staging directory, fsync every file, rename the com
 }
 ```
 
-The status assertion must explicitly be `active`, have a nonempty source, and cover the current time with a validity window no longer than 24 hours. This is an operator assertion, **not cryptographic proof of current nonrevocation**. A missing revocation endpoint or an old root-signed certificate does not establish this assertion. Do not fill it automatically. The configuration permits exactly one issuer/key and the exact configured subject, audience and observation purpose; the existing verifier still validates algorithm, public-key encoding, signature, claim lifetime and policy. Configuration is reread every cycle, including when an observation is continued across a restart. Replace the configuration atomically; absent, malformed, stale or inactive status queues a durable failure while preserving the last baseline.
+Replace placeholders with [trusted values](signed-observations.md#provision-trust). For manual status, require an explicit operator decision, `status: active`, a nonempty source and a window covering the current time for at most 24 hours. Do not infer active status from a certificate. Alternatively, configure [internal KMS status](#automated-internal-kms-status).
+
+Replace configuration atomically. Each cycle reloads it and checks current key status. Missing, stale, invalid or inactive input queues a failure and preserves the previous baseline.
 
 ## State, supervision and alert delivery
 
-Before the first run, explicitly bootstrap a new empty private state directory with `python -m tools.consumer --initialize-state --state-directory /absolute/private/state`. This refuses existing state or lock files. Interrupted bootstrap requires reviewed recovery, not an automatic retry that erases files. The supervisor requires the initialization marker and all persistent documents on every check; missing files never recreate a replay store or baseline.
+Initialize a **new, empty** private state directory once. Substitute your own absolute paths throughout.
 
-The state directory contains `initialized.json`, `replay.json`, `state.json`, `clock.json` and their stable locks, plus `consumer.lock` for the singleton CLI. Keep the entire directory across deployments and restarts. Never delete replay or clock state to make a rejected token pass. Restore only through an explicitly reviewed recovery procedure; restoring an old state backup can undo replay protection. The persistent clock high-water mark rejects rollback even after an input failure.
+```sh
+python -m tools.consumer --initialize-state --state-directory /absolute/private/state
+```
 
-The persistent consumer verifies the raw JWT signature, current issuer/key/subject/audience policy, exact manifest and transcript bindings, measurement semantics and effective expiry on every cycle; it does not use the generic monitor's in-memory authenticated-result cache. A successful semantic ingestion records one bounded continuity receipt inside the existing replay document. The receipt binds the exact bundle bytes, canonical trust policy and configured identity scope to the consumed token identity, issuance and expiry. It is never sufficient by itself to authenticate evidence.
+Preserve `initialized.json`, `replay.json`, `state.json`, `clock.json`, their locks and `consumer.lock` across restarts and upgrades. Initialization refuses existing state. An interrupted bootstrap, missing files or clock rollback requires reviewed recovery. Never clear state to accept a replay. A stale backup can undo replay protection.
 
-After restart, only that identical currently accepted observation can continue, following complete fresh verification and current key-status/local-withdrawal checks. Another consumed token atomically replaces the pending continuity identity before semantic validation, including a different token with the same issuance time. Therefore a newer rejected measurement cannot restore the previous observation by switching the selector back. Generic `ReplayStore` and standalone monitor callers still reject reused token IDs; continuation is an explicit persistent-consumer policy.
+### Restart behavior
 
-The receipt is marked accepted only after measurement validation. A crash after token consumption but before this receipt is durable fails closed and requires a fresh observation; it never turns a signature-only result into resumable evidence. A crash after the receipt but before the monitor baseline write can safely repeat verification while preserving pending alerts. Existing replay documents without a continuity receipt require one fresh valid observation before restart continuity is available; do not delete or reinitialize them. Missing or malformed state remains an error. Historical trusted measurements and pending alerts survive, allowing later valid classical evidence to reveal a hybrid regression even after rejected inputs.
+- Every cycle rechecks the raw signature, trust policy, issuer scope, manifest, transcript, measurement, expiry and any local withdrawal. The persistent consumer bypasses the generic monitor cache.
+- Only the exact last accepted observation can continue after restart. A receipt in `replay.json` binds the bundle, canonical trust policy, identity scope, token identity, issuance and expiry. The receipt alone cannot authenticate evidence.
+- Consuming another token replaces the previous continuity record even at the same issuance time. A rejected measurement cannot restore the old result. A crash before durable acceptance requires a fresh observation. After acceptance, a missed baseline write can safely repeat verification.
+- Older stores without a receipt need a fresh valid observation. Historical measurements still support regression detection but cannot establish current coverage. The standalone monitor rejects previously consumed IDs after restart.
 
-Reports go to stdout/journald; they are not alert-delivery receipts. The durable `state.json` outbox retains each occurrence's `deliveryId` until a separately configured delivery component confirms success. After confirmed delivery, acknowledge only that exact occurrence with `python -m tools.monitor --state /absolute/state/state.json --ack-alert <deliveryId>`. Never acknowledge merely because a report was printed or read. The optional Resend adapter below handles the approved destination and provider receipt before acknowledgment. Input failures continue producing reports and durable pending alerts; failures that prevent persistence explicitly include `deliveryPersistenceFailure`. State-directory startup failures or stdout errors stop the CLI so the supervisor can restart it. The CLI does not exit on an assessment finding, avoiding unnecessary service restart loops.
+### Supervision
 
-`deploy/crypto-agility-consumer@.service` is an installation template, not discovered production coordinates. Review its paths and existing service account, install a pinned checkout and virtual environment at the chosen location, provision approved configuration/bundles, and retain private writable state. Install dependencies from `requirements.txt` with the supported Python version; ML-DSA verification additionally needs the compatible OpenSSL runtime described in the attestation documentation. The template grants no network access and exposes no signing credentials. Validate the unit on the actual Linux host with `systemd-analyze verify` before installing; no enable/start command is authorized by the mere presence of this template.
+Review the [systemd template](../deploy/crypto-agility-consumer@.service), service account and paths on the actual Linux host. Install a pinned checkout with the [tested dependencies](implementation-status.md#reproduce-required-checks), including OpenSSL for ML-DSA. Run `systemd-analyze verify` before installation. The consumer needs private writable state and no signing credentials or network access.
 
-Before activation, run the zero-skip acceptance suite, authenticate a fresh exact-bound bundle, exercise a selector switch, restart continuity and rejection of superseded or unreceipted replay, expiry, missing configuration, durable failure recovery and confirmed alert delivery at the operator's destination. Verify actual service ownership, filesystem permissions and persistence across a service restart. Hosted CI must cover the final committed tree; local fixture tests alone do not establish production success.
+The CLI continues through assessment findings. State startup failures and stdout errors stop it for supervisor recovery. Check `deliveryPersistenceFailure` when an alert cannot be saved. Reports go to stdout or journald. Pending alerts remain in `state.json` until confirmed delivery. For manual acknowledgment, use `python -m tools.monitor --state /absolute/private/state/state.json --ack-alert DELIVERY_ID` only for the confirmed occurrence.
 
 ## Automated internal KMS status
 
-An operator can replace the manually asserted `keyStatus` object with the following internal policy. The existing `trust` entry must use the pinned ML-DSA-65 SPKI DER key; a matching key identifier alone is insufficient:
+Replace the manual `keyStatus` object with this policy and pin the [ML-DSA-65 SPKI key](signed-observations.md#ml-dsa-key-and-algorithm-policy) in `trust`.
 
 ```json
 {
@@ -78,30 +108,47 @@ An operator can replace the manually asserted `keyStatus` object with the follow
 }
 ```
 
-The independently provisioned withdrawal file contains `{"version":1,"withdrawn":false,"reason":"<operator decision>"}`. Changing `withdrawn` to `true` immediately fails the next consumer check; a missing/malformed file fails closed. The refresher never writes this override. Retain the local override independently of downloaded receipts, bundles and deployment releases.
+1. Provision `{"version":1,"withdrawn":false,"reason":"<operator decision>"}` independently of the refresher, release and bundles. Setting `withdrawn` to true blocks the next check. A missing or invalid file also blocks acceptance.
+2. In the authorized signing environment, provide a private policy with exactly `version: 1`, `keyArn` (explicit ARN), `spkiSha256` and `ttlSeconds` (60 to 3600). For a 15-minute interval, 1800 seconds allows one missed refresh. Use the existing AWS identity. An optional `--profile` selects a local profile.
 
-Run `python -m tools.kms_status --policy /private/kms-policy.json --output /private/kms-status.json` in the existing authorized signing environment. The policy contains exactly `version: 1`, `keyArn`, `spkiSha256` and `ttlSeconds`. Use an explicit key ARN, never an alias. A 15-minute workflow interval with `ttlSeconds: 1800` leaves one refresh interval of margin; the maximum accepted receipt lifetime is one hour. Optional `--profile existing-profile` selects an already configured local profile. Actions should inherit its existing AWS authentication and omit the profile. No signing API is called and no credentials are read out, copied, exported to the consumer or installed on its host.
+   ```sh
+   python -m tools.kms_status --policy /private/kms-policy.json --output /private/kms-status.json
+   ```
 
-The bounded CLI invokes authenticated `DescribeKey` and `GetPublicKey` against the fixed regional HTTPS KMS endpoint. It requires the exact ARN, enabled state, `ML_DSA_65`, `SIGN_VERIFY`, `ML_DSA_SHAKE_256`, valid ML-DSA-65 SPKI framing and the approved SHA-256 digest. AWS documents the SPKI and algorithm fields in [GetPublicKey](https://docs.aws.amazon.com/kms/latest/APIReference/API_GetPublicKey.html). Requests that fail or disagree replace the receipt with `unknown` and return a nonzero exit code. Transfer that unknown receipt too; do not conceal a disabled key by publishing only successful refreshes. Invalid local policy or an unwritable output path stops publication; an old receipt expires naturally and cannot remain valid indefinitely.
+3. The refresher uses regional `DescribeKey` and [`GetPublicKey`](https://docs.aws.amazon.com/kms/latest/APIReference/API_GetPublicKey.html) to check the ARN, enabled state, `ML_DSA_65`, `SIGN_VERIFY`, `ML_DSA_SHAKE_256`, SPKI format and pinned digest. It never signs or exports credentials.
+4. Transfer both `active` and `unknown` receipts over authenticated SSH with verified host identity, atomic replacement, fsync and owner-only permissions. The receipt contains `version`, `status`, `keyArn`, `spkiSha256`, `checkedAt`, `validUntil` and `source: aws-kms:DescribeKey+GetPublicKey`.
 
-Publish the receipt over the independently authenticated SSH connection into the private configuration directory, with atomic replacement, file/directory fsync and owner-only permissions. Its exact fields are `version`, `status`, `keyArn`, `spkiSha256`, `checkedAt`, `validUntil`, and `source` (`aws-kms:DescribeKey+GetPublicKey`). This JSON is not self-authenticating: trust depends on the authorized refresher, verified SSH host identity and protected local file. The consumer checks the receipt against both the configured ARN/pin and actual trusted public key, requires current bounded timestamps, and persists the highest valid KMS check time to reject rollback, including unknown-status receipts. After an unknown receipt, only an active check with a strictly later timestamp can restore acceptance. Receipt absence, expiry, unknown status or local withdrawal queues a durable monitor failure without replacing the last trusted baseline.
-
-This internal policy establishes that the authorized refresh observed the expected KMS key enabled, subject to the receipt's freshness window and AWS eventual consistency. It does not establish public, root-signed nonrevocation, third-party measurement independence or PQC TLS authentication. Public revocation publication and independent interoperability remain distinct acceptance work.
+A failed request or mismatch yields `unknown` and a nonzero exit. Invalid policy or unwritable output stops publication. Old receipts expire. The consumer checks the receipt against the configured key and persists the highest check time. After `unknown`, only a strictly later active check restores acceptance. This internal status depends on the trusted refresher, delivery path, receipt lifetime and AWS consistency. It provides no public proof of nonrevocation.
 
 ## Durable email delivery
 
-Obtain the operator-approved recipient and sender before activating delivery. Provision owner-private `delivery.json`, for example `{"version":1,"recipient":"alerts@example.org","sender":"Monitor <no-reply@example.org>"}`, using the actual approved addresses. Honor a configured production `EMAIL_FROM` when provisioning this sender instead of assuming the default. The adapter uses the existing `RESEND_API_KEY` from its runtime environment; it does not create, copy or print the key. Configure the service to read the existing host environment in place using a reviewed host-specific `EnvironmentFile` drop-in or an existing launcher that passes only the needed variable. Protect that existing source file with owner-only permissions before activation. The public contact form and its automatic confirmation are not a monitor transport.
+Use an approved sender and recipient in a private **configuration** file such as `/absolute/private/config/delivery.json`. Honor the deployed `EMAIL_FROM` value.
 
-Explicitly initialize delivery once with `python -m tools.alert_delivery --initialize-delivery --state-directory /absolute/private/state`, after initializing the consumer state. This adds `delivery.json` and its stable lock inside the persistent state directory. Initialization refuses previous or interrupted delivery state. Missing delivery state after initialization is an error; never delete it to retry a send. Run `python -m tools.alert_delivery --config /absolute/private/config/delivery.json --state-directory /absolute/private/state` from the existing mail runtime environment. The service/timer templates run independently from the offline consumer, so mail failures do not stop measurement assessment.
+```json
+{"version":1,"recipient":"alerts@example.org","sender":"Monitor <no-reply@example.org>"}
+```
 
-Each alert occurrence gets a durable sending intent and immutable payload before any network call. The Resend idempotency key is derived from its `deliveryId`; a returned provider message ID is persisted before polling. The message names the subject, occurrence, finding and repair action. Up to three least-recently-checked pending occurrences are processed per run, so bounced or ambiguous messages cannot starve later alerts. The provider transport uses fixed HTTPS endpoints, rejects redirects and bounds response bytes and total request time. Errors expose only fixed diagnostics, never API credentials or response bodies.
+Initialize delivery once after consumer initialization. The **state** directory holds a separate `delivery.json` journal and lock. Recover interrupted or missing state explicitly. Never delete the journal to retry a send.
 
-Critical alerts (severity `error`, which includes every `monitor-failure`, and any `tls-regression`) are sent one occurrence per message as soon as they are queued. Other alerts wait until the oldest has been pending for an hour, then go out together as one digest of up to 20 alerts. A digest has its own durable record listing its member `deliveryId`s and its own idempotency key; its members stay pending until that one message is confirmed delivered, then they are acknowledged together. An unfinished digest keeps exactly its original members, so alerts that arrive meanwhile wait for the next one.
+```sh
+python -m tools.alert_delivery --initialize-delivery --state-directory /absolute/private/state
+python -m tools.alert_delivery --config /absolute/private/config/delivery.json --state-directory /absolute/private/state
+```
 
-A failure that persists across checks queues one occurrence. While it lasts, the same failure is queued again at most once a day as a reminder, instead of after every delivered occurrence. The next successful check forgets active failures, so a later recurrence alerts at once.
+Run the [delivery service](../deploy/crypto-agility-alerts@.service) and [timer](../deploy/crypto-agility-alerts@.timer) separately. Use the existing mail environment's `RESEND_API_KEY` with send and message retrieval access. Protect the source file and use a reviewed `EnvironmentFile` drop-in or launcher that exposes only the needed variable. Never copy credentials into a unit or use the public contact form for alerts.
 
-API acceptance (`sent` or `queued`) is not delivery. The adapter retains the pending alert until the provider's matching message record reports `delivered`, `opened` or `clicked`; it durably records that result before acknowledging the exact occurrence. This is provider-reported delivery to the receiving mail system, not proof that a human read or acted on the alert. The provider ID and delivery event remain in the private journal for acceptance evidence. Bounces, suppression, failure and complaints remain pending and report `delivery-failed` for operator action. Unknown or inaccessible provider status cannot acknowledge an alert; the existing key must permit message retrieval as well as sending.
+| Event | Behavior |
+| --- | --- |
+| Critical alert | Each run handles up to three least-recently-checked errors or TLS regressions individually, without the digest delay. |
+| Routine alerts | Once the oldest waits an hour, one digest can include up to 20 occurrences. An unfinished digest keeps the same members and idempotency key. |
+| Persistent failure | One occurrence, then at most one reminder a day. A successful check resets the reminder so recurrence alerts immediately. |
+| Provider receipt | Persist the matching `delivered`, `opened` or `clicked` record before acknowledging the exact IDs. `queued` or `sent` stays pending. A receipt cannot establish human response. |
+| Bounce, suppression, cancellation, failure or complaint | Keep the occurrence pending for investigation. Missing or unreadable receipts also prevent acknowledgment. |
 
-Resend retains [idempotency keys for 24 hours](https://resend.com/changelog/idempotency-keys). An ambiguous submission can retry the same immutable request for at most 23 hours. After that it reports `reconciliation-required` and never blindly resends. Reconcile the occurrence tag/provider activity before any operator recovery; the tool deliberately cannot guess whether a message was sent when both acknowledgment and provider ID were lost. Delivered receipts can be retried locally after an outbox-write failure without sending another email. Retain receipt history across releases; reaching the bounded journal capacity requires reviewed archival, not silent deletion.
+The adapter saves immutable content and a delivery intent before bounded HTTPS requests, rejects redirects and retains provider message IDs. If acknowledgment fails, reuse the durable receipt. For an ambiguous submission, retry the same request for at most 23 hours within [Resend's 24-hour retention](https://resend.com/changelog/idempotency-keys). After `reconciliation-required`, compare occurrence tags with provider activity before recovery. Archive a full journal under review.
 
-For production acceptance, send a clearly labeled monitor test occurrence to the approved recipient through this same durable path. Verify the provider-reported delivery event, persistent receipt and exact outbox acknowledgment, then exercise a send/status failure and recovery without losing its occurrence ID. Do not claim delivery from the CLI exit code alone. Hosted CI covers fixture provider behavior; the real host receipt establishes actual delivery.
+## Acceptance checklist
+
+- Verify hosted CI on the exact release, service ownership, permissions, a fresh bound bundle, selector change, restart continuity, replay rejection, expiry, missing configuration and durable recovery.
+- With the approved destination, verify a labeled test alert, provider receipt, journal persistence and exact acknowledgment. Exercise a delivery failure and recovery with the same occurrence ID.
+- Record the actual host results separately from the [historical deployment receipt](implementation-status.md#historical-deployment-receipt).

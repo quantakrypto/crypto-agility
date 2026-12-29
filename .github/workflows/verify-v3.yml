@@ -1,4 +1,4 @@
-name: Verify crypto-agility v2
+name: Verify crypto-agility v3
 on:
   pull_request:
   push:
@@ -52,10 +52,19 @@ jobs:
         run: |
           set -o pipefail
           python scripts/check-tests.py 2>&1 | tee build/results/tests.log
-      - name: Validate v2 example (expected findings)
+      - name: Check that a matching drill report still leaves authentication blocked
         run: |
-          python tools/verifier.py examples/crypto-agility-v2.json --now 2026-10-12T00:00:00Z > build/results/assessment.json || test "$?" -eq 1
-          python -c 'import json; d=json.load(open("build/results/assessment.json")); assert d["status"]=="needs-review"; assert any(x["code"]=="fallback-risk" for x in d["findings"])'
+          python -m tools.verifier examples/pqc-migration-v3.json \
+            --subject https://updates.example.org --evidence-root examples \
+            --now 2026-12-15T12:00:00Z > build/results/assessment.json || test "$?" -eq 1
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          result = json.loads(Path("build/results/assessment.json").read_bytes())
+          assert result["status"] == "blocked" and result["assurance"] == "unverified"
+          assert {"fallback-risk", "drill-not-recovered", "migration-blocked"} <= {f["code"] for f in result["findings"]}
+          assert result["evidence"] == [{"id": "staging-drill", "status": "digest-valid"}]
+          PY
       - name: Render IETF XML without network references
         run: |
           python -m tools.render_draft --check

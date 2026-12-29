@@ -1,11 +1,13 @@
 # Security review
 
-Threats considered: forged or replayed collector statements, wrong-subject evidence, stale measurements in fresh wrappers, algorithm confusion, offered-group spoofing, invalid certificates, malicious HTTP destinations, resource exhaustion, local state symlinks and concurrent writers. The reference tests exercise these boundaries.
+The reference tests cover the following boundaries. They cannot certify a deployment or establish IETF endorsement.
 
-The implementation uses standard TLS certificate/hostname verification and compact JWS/JWT. It does not create a signature canonicalization algorithm, hybrid combiner, Merkle construction or new certificate-validation mechanism. Ed25519 statement signatures are classical; hybrid TLS key establishment says nothing by itself about post-quantum authentication.
+| Boundary | What to check |
+| --- | --- |
+| [Discovery](change-feed-design.md) | Authorize the origin and subject independently. Check destinations, certificate identity, redirects, byte limits and timeouts before trusting a response. |
+| [TLS](observatory-integration.md) | Require a completed authenticated handshake and a selected group. Evaluate the certificate chain separately. The manifest never constructs a hybrid algorithm. |
+| [Signed evidence](signed-observations.md) | Pin issuer keys and algorithms, verify exact byte digests and reject replay, wrong scope and expired measurements even inside fresh tokens. A trusted issuer can still report a false measurement. |
+| [Persistent state](consumer-deployment.md) | Use owner-only files, atomic writes, locks, symlink checks and rollback detection. Protect checkpoints independently. These controls cannot recover deleted state or defend against the account owner, root or a restored disk image. |
+| [Alerts](consumer-deployment.md#durable-email-delivery) | Keep each occurrence pending until a matching provider receipt is durable. |
 
-Declared capabilities remain declarations. Authenticated observations mean an explicitly trusted collector signed scoped evidence. Independently verified security requires corroborating measurements and an explicit relying-party decision; a publisher cannot select this status in a manifest.
-
-State is protected from partial writes, concurrent writers, permissive file modes, symlinks and observable rollback. It cannot defend against the account owner, root, loss of the state directory or restored disk images. An operator must retain and recover trusted checkpoints. No alert delivery is claimed without a delivery receipt.
-
-Operational acceptance and continuing assurance limits are recorded in [implementation-status.md](implementation-status.md). Source-level security review and passing adversarial tests are not a cryptographic certification or an IETF review.
+Use [implementation status](implementation-status.md) to distinguish the tested behavior, historical deployment evidence and remaining coverage gaps.
