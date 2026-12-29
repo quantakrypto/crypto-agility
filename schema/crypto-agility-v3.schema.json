@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Crypto-Agility Manifest version 2",
+  "title": "Crypto-Agility Manifest version 3",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -15,24 +15,16 @@
   ],
   "properties": {
     "version": {
-      "const": 2
+      "const": 3
     },
     "manifestType": {
       "const": "crypto-agility"
     },
     "generatedAt": {
-      "type": "string",
-      "format": "date-time",
-      "minLength": 1,
-      "maxLength": 2048,
-      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
+      "$ref": "#/$defs/timestamp"
     },
     "expiresAt": {
-      "type": "string",
-      "format": "date-time",
-      "minLength": 1,
-      "maxLength": 2048,
-      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
+      "$ref": "#/$defs/timestamp"
     },
     "subject": {
       "type": "object",
@@ -52,19 +44,13 @@
           ]
         },
         "id": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 2048
+          "$ref": "#/$defs/text"
         },
         "environment": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 2048
+          "$ref": "#/$defs/text"
         },
         "commit": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 2048
+          "$ref": "#/$defs/text"
         }
       }
     },
@@ -82,14 +68,10 @@
         ],
         "properties": {
           "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
+            "$ref": "#/$defs/text"
           },
           "capability": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
+            "$ref": "#/$defs/text"
           },
           "value": {
             "enum": [
@@ -106,21 +88,13 @@
             ]
           },
           "observedAt": {
-            "type": "string",
-            "format": "date-time",
-            "minLength": 1,
-            "maxLength": 2048,
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
+            "$ref": "#/$defs/timestamp"
           },
           "evidenceIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 2048
-            },
-            "maxItems": 256,
-            "uniqueItems": true
+            "$ref": "#/$defs/references"
+          },
+          "profileId": {
+            "$ref": "#/$defs/text"
           }
         }
       },
@@ -135,13 +109,12 @@
           "id",
           "mediaType",
           "digest",
-          "subjectId"
+          "subjectId",
+          "purpose"
         ],
         "properties": {
           "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
+            "$ref": "#/$defs/text"
           },
           "uri": {
             "type": "string",
@@ -150,9 +123,7 @@
             "maxLength": 2048
           },
           "mediaType": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
+            "$ref": "#/$defs/text"
           },
           "digest": {
             "type": "object",
@@ -231,9 +202,43 @@
             ]
           },
           "subjectId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
+            "$ref": "#/$defs/text"
+          },
+          "purpose": {
+            "enum": [
+              "inventory",
+              "source",
+              "observation",
+              "drill",
+              "validation",
+              "deployment"
+            ]
+          },
+          "migrationId": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "if": {
+          "properties": {
+            "purpose": {
+              "enum": [
+                "drill",
+                "validation",
+                "deployment"
+              ]
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "migrationId"
+          ]
+        },
+        "else": {
+          "not": {
+            "required": [
+              "migrationId"
+            ]
           }
         }
       },
@@ -247,13 +252,13 @@
         "required": [
           "id",
           "usage",
-          "status"
+          "status",
+          "target",
+          "profileIds"
         ],
         "properties": {
           "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
+            "$ref": "#/$defs/text"
           },
           "usage": {
             "enum": [
@@ -265,14 +270,10 @@
             ]
           },
           "algorithm": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
+            "$ref": "#/$defs/text"
           },
           "target": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
+            "$ref": "#/$defs/text"
           },
           "status": {
             "enum": [
@@ -285,40 +286,69 @@
             ]
           },
           "deadline": {
-            "type": "string",
-            "format": "date-time",
-            "minLength": 1,
-            "maxLength": 2048,
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
+            "$ref": "#/$defs/timestamp"
           },
           "profileIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 2048
-            },
-            "maxItems": 256,
-            "uniqueItems": true
+            "$ref": "#/$defs/references",
+            "minItems": 1
           },
           "evidenceIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 2048
-            },
-            "maxItems": 256,
-            "uniqueItems": true
+            "$ref": "#/$defs/references"
           },
           "blockers": {
             "type": "array",
             "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 2048
+              "$ref": "#/$defs/text"
             },
             "maxItems": 256
+          },
+          "nextAction": {
+            "$ref": "#/$defs/text"
+          },
+          "drill": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "startedAt",
+              "endedAt",
+              "outcome",
+              "evidenceId"
+            ],
+            "properties": {
+              "startedAt": {
+                "$ref": "#/$defs/timestamp"
+              },
+              "endedAt": {
+                "$ref": "#/$defs/timestamp"
+              },
+              "outcome": {
+                "enum": [
+                  "recovered",
+                  "not-reached"
+                ]
+              },
+              "evidenceId": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
+        },
+        "if": {
+          "properties": {
+            "status": {
+              "const": "blocked"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "blockers",
+            "nextAction"
+          ],
+          "properties": {
+            "blockers": {
+              "minItems": 1
+            }
           }
         }
       },
@@ -341,9 +371,7 @@
         ],
         "properties": {
           "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
+            "$ref": "#/$defs/text"
           },
           "endpointRole": {
             "enum": [
@@ -367,16 +395,12 @@
             ]
           },
           "protocol": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
+            "$ref": "#/$defs/text"
           },
           "keyEstablishment": {
             "type": "array",
             "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 2048
+              "$ref": "#/$defs/text"
             },
             "maxItems": 256,
             "uniqueItems": true
@@ -384,9 +408,7 @@
           "authentication": {
             "type": "array",
             "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 2048
+              "$ref": "#/$defs/text"
             },
             "maxItems": 256,
             "uniqueItems": true
@@ -401,21 +423,12 @@
           "constraints": {
             "type": "array",
             "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 2048
+              "$ref": "#/$defs/text"
             },
             "maxItems": 256
           },
           "evidenceIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 2048
-            },
-            "maxItems": 256,
-            "uniqueItems": true
+            "$ref": "#/$defs/references"
           }
         }
       },
@@ -432,26 +445,16 @@
         ],
         "properties": {
           "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
+            "$ref": "#/$defs/text"
           },
           "scope": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
+            "$ref": "#/$defs/text"
           },
           "source": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
+            "$ref": "#/$defs/text"
           },
           "effectiveAt": {
-            "type": "string",
-            "format": "date-time",
-            "minLength": 1,
-            "maxLength": 2048,
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
+            "$ref": "#/$defs/timestamp"
           }
         },
         "additionalProperties": false
@@ -469,26 +472,16 @@
         ],
         "properties": {
           "findingId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
+            "$ref": "#/$defs/text"
           },
           "reason": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
+            "$ref": "#/$defs/text"
           },
           "owner": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
+            "$ref": "#/$defs/text"
           },
           "expiresAt": {
-            "type": "string",
-            "format": "date-time",
-            "minLength": 1,
-            "maxLength": 2048,
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
+            "$ref": "#/$defs/timestamp"
           }
         },
         "additionalProperties": false
@@ -496,5 +489,28 @@
       "maxItems": 256
     }
   },
-  "$id": "https://quantakrypto.com/schema/crypto-agility-v2.schema.json"
+  "$id": "https://quantakrypto.com/schema/crypto-agility-v3.schema.json",
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "pattern": "\\S"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "minLength": 1,
+      "maxLength": 2048,
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/text"
+      },
+      "maxItems": 256,
+      "uniqueItems": true
+    }
+  }
 }

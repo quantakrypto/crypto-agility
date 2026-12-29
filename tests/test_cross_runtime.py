@@ -23,8 +23,8 @@ from tools.monitor import snapshot
 ROOT = Path(__file__).resolve().parents[1]
 NOW = dt.datetime(2026, 10, 12, tzinfo=dt.timezone.utc)
 ISSUER, SUBJECT, AUDIENCE = 'https://collector.example', 'https://example.org', 'crypto-agility-test'
-SCHEMA = json.loads((ROOT / 'schema/crypto-agility-v2.schema.json').read_text())
-EXAMPLE = json.loads((ROOT / 'examples/crypto-agility-v2.json').read_text())
+SCHEMA = json.loads((ROOT / 'schema/crypto-agility-v3.schema.json').read_text())
+EXAMPLE = json.loads((ROOT / 'examples/crypto-agility-v3.json').read_text())
 HEADER = {'alg': 'EdDSA', 'kid': 'test-key', 'typ': 'pqc-observation+jwt'}
 
 
@@ -137,7 +137,15 @@ class IndependentManifestConsumerTests(unittest.TestCase):
             manifest = copy.deepcopy(EXAMPLE)
             change(manifest)
             corpus.append({'id': name, 'manifest': manifest, 'expected': False})
-        case('unknown-version', lambda x: x.update(version=3))
+        case('missing-target', lambda x: x['migration'][0].pop('target'))
+        case('empty-scope', lambda x: x['migration'][0].update(profileIds=[]))
+        case('blocked-without-action', lambda x: x['migration'][0].pop('nextAction'))
+        case('blocked-without-reason', lambda x: x['migration'][0].update(blockers=[]))
+        case('drill-without-migration', lambda x: x.update(evidence=[{
+            'id': 'e', 'purpose': 'drill', 'mediaType': 'text/plain', 'subjectId': SUBJECT,
+            'digest': {'algorithm': 'sha-256', 'value': 'a' * 64}}]))
+        case('legacy-manifest', lambda x: x.update(version=2))
+        case('unknown-version', lambda x: x.update(version=4))
         case('unknown-field', lambda x: x.update(execute='rm'))
         case('non-utc-timestamp', lambda x: x.update(generatedAt='2026-10-11T10:00:00+01:00'))
         case('impossible-calendar-date', lambda x: x.update(generatedAt='2026-02-30T10:00:00Z'))
@@ -147,9 +155,9 @@ class IndependentManifestConsumerTests(unittest.TestCase):
         case('invalid-device-class', lambda x: x['profiles'][0].update(deviceClass='universal'))
         case('duplicate-algorithm', lambda x: x['profiles'][0].update(keyEstablishment=['X25519', 'X25519']))
         case('missing-evidence-subject', lambda x: x.update(evidence=[{
-            'id': 'e', 'mediaType': 'application/json', 'digest': {'algorithm': 'sha-256', 'value': 'a' * 64}}]))
+            'id': 'e', 'purpose': 'inventory', 'mediaType': 'application/json', 'digest': {'algorithm': 'sha-256', 'value': 'a' * 64}}]))
         case('wrong-digest-length', lambda x: x.update(evidence=[{
-            'id': 'e', 'mediaType': 'application/json', 'subjectId': SUBJECT,
+            'id': 'e', 'purpose': 'inventory', 'mediaType': 'application/json', 'subjectId': SUBJECT,
             'digest': {'algorithm': 'sha-384', 'value': 'a' * 64}}]))
         validator = Draft202012Validator(SCHEMA, format_checker=FormatChecker())
         expected = [{'id': item['id'], 'valid': item['expected']} for item in corpus]
@@ -165,6 +173,7 @@ class IndependentManifestConsumerTests(unittest.TestCase):
                                  'endpointRole': 'client' if i < 32 else 'server'} for i in range(64)]
         # Remove now-dangling references, so this measures the supported matrix.
         manifest['migration'] = []
+        manifest['observations'] = []
         start = time.monotonic()
         report = snapshot(manifest, SCHEMA, NOW)
         elapsed = time.monotonic() - start

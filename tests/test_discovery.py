@@ -8,7 +8,7 @@ from tools.discovery import DiscoveryClient, _public_addresses, normalize_origin
 
 NOW = dt.datetime(2026, 10, 12, tzinfo=dt.timezone.utc)
 ORIGIN = 'https://example.com'
-BASE = json.loads((Path(__file__).resolve().parents[1] / 'examples/crypto-agility-v2.json').read_text())
+BASE = json.loads((Path(__file__).resolve().parents[1] / 'examples/crypto-agility-v3.json').read_text())
 
 
 class DiscoveryTests(unittest.TestCase):
@@ -29,6 +29,28 @@ class DiscoveryTests(unittest.TestCase):
         first['manifest']['subject']['id'] = 'mutated'
         self.assertEqual(self.client.fetch(ORIGIN, self.subject, now=NOW)['source'], 'cache')
         request.assert_called_once()
+
+    @patch('tools.discovery._request')
+    def test_invalid_scope_and_versions_never_enter_the_cache(self, request):
+        with self.assertRaisesRegex(ValueError, 'expected subject'):
+            self.client.fetch(ORIGIN, None, now=NOW)
+        request.assert_not_called()
+        for version in (2, 3.0):
+            self.manifest['version'] = version
+            request.return_value = self.response()
+            with self.assertRaisesRegex(ValueError, 'unsupported-version'):
+                self.client.fetch(ORIGIN, self.subject, now=NOW)
+        self.manifest['version'] = 3
+        self.manifest['subject']['kind'] = 'origin'
+        request.return_value = self.response()
+        with self.assertRaisesRegex(ValueError, 'origin subject'):
+            self.client.fetch(ORIGIN, self.subject, now=NOW)
+        self.manifest['subject']['kind'] = 'service'
+        self.manifest['migration'][0]['profileIds'] = ['missing']
+        request.return_value = self.response()
+        with self.assertRaisesRegex(ValueError, 'missing-profile'):
+            self.client.fetch(ORIGIN, self.subject, now=NOW)
+        self.assertFalse(self.client._cache)
 
     @patch('tools.discovery._request')
     def test_conditional_get_and_304_preserves_expiry(self, request):

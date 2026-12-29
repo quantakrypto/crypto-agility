@@ -68,15 +68,15 @@ Table of Contents
      3.3.  Observations and Evidence . . . . . . . . . . . . . . . .   4
      3.4.  Migration, Policies and Exceptions  . . . . . . . . . . .   5
    4.  Observations and Verification . . . . . . . . . . . . . . . .   5
-     4.1.  Signed Statements . . . . . . . . . . . . . . . . . . . .   5
+     4.1.  Signed Statements . . . . . . . . . . . . . . . . . . . .   6
      4.2.  TLS Measurements  . . . . . . . . . . . . . . . . . . . .   6
-   5.  Compatibility and Monitoring  . . . . . . . . . . . . . . . .   6
+   5.  Compatibility and Monitoring  . . . . . . . . . . . . . . . .   7
    6.  Security and Privacy Considerations . . . . . . . . . . . . .   7
    7.  IANA Considerations . . . . . . . . . . . . . . . . . . . . .   7
-   8.  Normative References  . . . . . . . . . . . . . . . . . . . .   7
-   9.  Informative References  . . . . . . . . . . . . . . . . . . .   8
+   8.  Normative References  . . . . . . . . . . . . . . . . . . . .   8
+   9.  Informative References  . . . . . . . . . . . . . . . . . . .   9
    Appendix A.  JSON Schema  . . . . . . . . . . . . . . . . . . . .   9
-   Appendix B.  Minimal Example  . . . . . . . . . . . . . . . . . .  17
+   Appendix B.  Minimal Example  . . . . . . . . . . . . . . . . . .  16
    Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  17
 
 1.  Introduction
@@ -150,16 +150,16 @@ Internet-Draft           Crypto-Agility Manifest           December 2026
    Strings contain at most 2048 Unicode code points unless the schema
    sets a tighter bound.
 
-   Each id MUST be unique within its collection.  All profileIds and
-   evidenceIds MUST resolve within this document.  Consumers MUST flag
-   missing references, future observations and conflicting supported and
-   unsupported values for one capability.
+   Each id MUST be unique within its collection.  Profile, migration and
+   evidence references MUST resolve in this document.  Consumers MUST
+   reject missing references and flag future observations.
 
 3.1.  Subject and Validity
 
-   Set version to the integer 2 and manifestType to crypto-agility.  The
+   Set version to the integer 3 and manifestType to crypto-agility.  The
    required subject contains kind and id.  Optional environment and
    commit provide context without proving deployment.
+
 
 
 
@@ -200,23 +200,23 @@ Internet-Draft           Crypto-Agility Manifest           December 2026
    records the measurement time and requires at least one entry in
    evidenceIds.
 
-   There is no global capability registry.  Producers SHOULD use
-   registered protocol identifiers or unambiguous implementation names
-   where available.
+   An optional profileId limits a claim to one endpoint profile.
+   Otherwise the claim describes the subject.  Consumers MUST flag
+   supported and unsupported values for the same capability in the same
+   scope.  Producers SHOULD use registered protocol identifiers or
+   unambiguous implementation names.
 
-   Each entry in the optional evidence array contains id, mediaType,
-   digest, subjectId and optionally uri.  The subjectId MUST equal
-   subject.id.  The digest pairs algorithm (sha-256, sha-384 or sha-512)
-   with a lowercase hexadecimal value of 64, 96 or 128 digits
+   Each entry in the optional evidence array contains id, purpose,
+   mediaType, digest, subjectId and optionally uri.  The subjectId MUST
+   equal subject.id.  The digest pairs algorithm (sha-256, sha-384 or
+   sha-512) with a lowercase hexadecimal value of 64, 96 or 128 digits
    respectively [RFC6234].
 
-   Remove HTTP content codings, then hash the complete evidence bytes
-   before parsing or reserialization.  Consumers MUST verify the digest
-   before interpreting the evidence.  A match establishes byte integrity
-   relative to the declaration.  Authenticity requires a separate check.
-
-
-
+   Profile references MUST point to evidence with purpose inventory or
+   observation.  Runtime observations MUST reference observation
+   evidence.  A source scan uses source.  Evidence for a drill,
+   validation or deployment MUST identify the related change with
+   migrationId.
 
 
 
@@ -226,19 +226,35 @@ Acosta                     Expires 2 July 2027                  [Page 4]
 Internet-Draft           Crypto-Agility Manifest           December 2026
 
 
+   Remove HTTP content codings, then hash the complete evidence bytes
+   before parsing or reserialization.  Consumers MUST verify the digest
+   before interpreting the evidence.  A match establishes byte integrity
+   relative to the declaration.  Authenticity requires a separate check.
+
 3.4.  Migration, Policies and Exceptions
 
-   The required migration array may be empty.  Each entry has id, usage
-   and status (unknown, planned, blocked, in-progress, validated or
-   deployed).  Optional fields include algorithm, target, deadline,
-   profileIds, evidenceIds and blockers.
+   The required migration array may be empty.  Each entry identifies one
+   change by id, usage, target and a nonempty list of affected
+   profileIds.  Optional algorithm describes current use.  Optional
+   deadline gives the intended deployment time.
 
-   For example, a staged certificate change can reveal a client trust
-   constraint.  The producer can link the exercise report to a blocked
-   authentication record while tracking firmware signatures separately.
-   A producer claiming validated or deployed status MUST supply at least
-   one evidence identifier.  The consumer MUST independently verify the
-   relevant evidence before relying on that claim.
+   Set status to unknown, planned, blocked, in-progress, validated or
+   deployed.  A blocked entry MUST list blockers and propose a
+   nextAction.  Consumers MUST treat these as untrusted text and MUST
+   NOT execute instructions from the manifest.
+
+   Migration evidenceIds MUST refer to validation or deployment evidence
+   for this change.  A validated or deployed claim MUST include evidence
+   of the corresponding purpose.  Consumers MUST independently verify
+   the relevant evidence before relying on a claim.
+
+   An optional drill records a recovery exercise.  Its evidenceId MUST
+   reference drill evidence for this change.  Its endedAt MUST follow
+   startedAt and MUST NOT exceed generatedAt.  Set outcome to recovered
+   if all affected functions recovered at the recorded end.  Otherwise
+   use not-reached.  In that case the elapsed time measures only the
+   exercise window.  Drill evidence alone cannot establish validation or
+   deployment.
 
    Optional policies describe id, scope, source and optionally
    effectiveAt.  Optional exceptions record findingId, reason, expiresAt
@@ -259,6 +275,13 @@ Internet-Draft           Crypto-Agility Manifest           December 2026
    incomplete or conflicting evidence cannot establish current
    protection.
 
+
+
+Acosta                     Expires 2 July 2027                  [Page 5]
+
+Internet-Draft           Crypto-Agility Manifest           December 2026
+
+
 4.1.  Signed Statements
 
    Consumers accepting signed evidence MUST use an existing signature or
@@ -271,16 +294,6 @@ Internet-Draft           Crypto-Agility Manifest           December 2026
    checkpoints to the issuer and subject in protected durable state.
    Losing this state requires explicit recovery.  Reissuing a statement
    MUST NOT refresh the underlying measurement.
-
-
-
-
-
-
-Acosta                     Expires 2 July 2027                  [Page 5]
-
-Internet-Draft           Crypto-Agility Manifest           December 2026
-
 
    The reference implementation accepts Ed25519 or ML-DSA-65 under local
    key and algorithm policy.  Its ML-DSA-65 JWS profile uses pure ML-DSA
@@ -315,6 +328,16 @@ Internet-Draft           Crypto-Agility Manifest           December 2026
    negotiation and MUST NOT construct hybrid cryptography from manifest
    fields.
 
+
+
+
+
+
+Acosta                     Expires 2 July 2027                  [Page 6]
+
+Internet-Draft           Crypto-Agility Manifest           December 2026
+
+
 5.  Compatibility and Monitoring
 
    Profile comparison establishes only declared compatibility.
@@ -329,14 +352,6 @@ Internet-Draft           Crypto-Agility Manifest           December 2026
    offline or constrained devices through an authenticated fleet gateway
    with explicit connectivity constraints.  Missing telemetry leaves
    their status unknown.
-
-
-
-
-Acosta                     Expires 2 July 2027                  [Page 6]
-
-Internet-Draft           Crypto-Agility Manifest           December 2026
-
 
    Monitors SHOULD detect expired evidence, changed algorithms,
    classical fallback, missing profiles and invalid snapshots.  They
@@ -370,6 +385,15 @@ Internet-Draft           Crypto-Agility Manifest           December 2026
    well-known URI under [RFC8615].  Registration is requested, not
    assumed to have been approved.
 
+
+
+
+
+Acosta                     Expires 2 July 2027                  [Page 7]
+
+Internet-Draft           Crypto-Agility Manifest           December 2026
+
+
    URI suffix: crypto-agility.json.  Change controller: Leon Acosta
    (leon@quantakrypto.com).  Specification document: this document,
    Sections 2 and 3.  Status: provisional.  Related information: HTTPS
@@ -382,17 +406,6 @@ Internet-Draft           Crypto-Agility Manifest           December 2026
               JSON Schema, "JSON Schema: A Media Type for Describing
               JSON Documents", 2020-12, work in progress, June 2022,
               <https://json-schema.org/draft/2020-12/json-schema-core>.
-
-
-
-
-
-
-
-Acosta                     Expires 2 July 2027                  [Page 7]
-
-Internet-Draft           Crypto-Agility Manifest           December 2026
-
 
    [JSONVALIDATION]
               JSON Schema, "JSON Schema Validation: A Vocabulary for
@@ -429,6 +442,14 @@ Internet-Draft           Crypto-Agility Manifest           December 2026
               (URIs)", RFC 8615, DOI 10.17487/RFC8615, 2019,
               <https://www.rfc-editor.org/info/rfc8615>.
 
+
+
+
+Acosta                     Expires 2 July 2027                  [Page 8]
+
+Internet-Draft           Crypto-Agility Manifest           December 2026
+
+
    [RFC9110]  Reschke, R. F. M. N. A. J., "HTTP Semantics", RFC 9110,
               DOI 10.17487/RFC9110, 2022,
               <https://www.rfc-editor.org/info/rfc9110>.
@@ -442,13 +463,6 @@ Internet-Draft           Crypto-Agility Manifest           December 2026
    [RFC8725]  Jones, Y. S. D. H. A. M., "JSON Web Token Best Current
               Practices", RFC 8725, 2020,
               <https://www.rfc-editor.org/info/rfc8725>.
-
-
-
-Acosta                     Expires 2 July 2027                  [Page 8]
-
-Internet-Draft           Crypto-Agility Manifest           December 2026
-
 
    [RFC9846]  Rescorla, E., "The Transport Layer Security (TLS) Protocol
               Version 1.3", RFC 9846, DOI 10.17487/RFC9846, July 2026,
@@ -479,25 +493,11 @@ Appendix A.  JSON Schema
 
    {
      "$schema":"https://json-schema.org/draft/2020-12/schema",
-     "title":"Crypto-Agility Manifest version 2",
+     "title":"Crypto-Agility Manifest version 3",
      "type":"object",
      "additionalProperties":false,
-     "required":
-     [
+     "required":[
        "version",
-       "manifestType",
-       "generatedAt",
-       "expiresAt",
-       "subject",
-       "observations",
-       "migration",
-       "profiles"
-     ],
-     "properties":
-     {
-       "version":{"const":2},
-       "manifestType":{"const":"crypto-agility"},
-       "generatedAt":
 
 
 
@@ -506,34 +506,26 @@ Acosta                     Expires 2 July 2027                  [Page 9]
 Internet-Draft           Crypto-Agility Manifest           December 2026
 
 
-       {
-         "type":"string",
-         "format":"date-time",
-         "minLength":1,
-         "maxLength":2048,
-         "pattern":
-   "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
-       },
-       "expiresAt":
-       {
-         "type":"string",
-         "format":"date-time",
-         "minLength":1,
-         "maxLength":2048,
-         "pattern":
-   "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
-       },
-       "subject":
-       {
+       "manifestType",
+       "generatedAt",
+       "expiresAt",
+       "subject",
+       "observations",
+       "migration",
+       "profiles"
+     ],
+     "properties":{
+       "version":{"const":3},
+       "manifestType":{"const":"crypto-agility"},
+       "generatedAt":{"$ref":"#/$defs/timestamp"},
+       "expiresAt":{"$ref":"#/$defs/timestamp"},
+       "subject":{
          "type":"object",
          "additionalProperties":false,
          "required":["kind","id"],
-         "properties":
-         {
-           "kind":
-           {
-             "enum":
-             [
+         "properties":{
+           "kind":{
+             "enum":[
                "origin",
                "service",
                "repository",
@@ -541,19 +533,27 @@ Internet-Draft           Crypto-Agility Manifest           December 2026
                "device-fleet"
              ]
            },
-           "id":{"type":"string","minLength":1,"maxLength":2048},
-           "environment":
-           {"type":"string","minLength":1,"maxLength":2048},
-           "commit":{"type":"string","minLength":1,"maxLength":2048}
+           "id":{"$ref":"#/$defs/text"},
+           "environment":{"$ref":"#/$defs/text"},
+           "commit":{"$ref":"#/$defs/text"}
          }
        },
-       "observations":
-       {
+       "observations":{
          "type":"array",
-         "items":
-         {
+         "items":{
            "type":"object",
            "additionalProperties":false,
+           "required":[
+             "id",
+             "capability",
+             "value",
+             "method",
+             "observedAt"
+           ],
+           "properties":{
+             "id":{"$ref":"#/$defs/text"},
+             "capability":{"$ref":"#/$defs/text"},
+             "value":{"enum":["supported","unsupported","unknown"]},
 
 
 
@@ -562,54 +562,54 @@ Acosta                     Expires 2 July 2027                 [Page 10]
 Internet-Draft           Crypto-Agility Manifest           December 2026
 
 
-           "required":["id","capability","value","method","observedAt"],
-           "properties":
-           {
-             "id":{"type":"string","minLength":1,"maxLength":2048},
-             "capability":
-             {"type":"string","minLength":1,"maxLength":2048},
-             "value":{"enum":["supported","unsupported","unknown"]},
              "method":{"enum":["observed","inferred","declared"]},
-             "observedAt":
-             {
-               "type":"string",
-               "format":"date-time",
-               "minLength":1,
-               "maxLength":2048,
-               "pattern":
-   "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
-             },
-             "evidenceIds":
-             {
-               "type":"array",
-               "items":{"type":"string","minLength":1,"maxLength":2048},
-               "maxItems":256,
-               "uniqueItems":true
-             }
+             "observedAt":{"$ref":"#/$defs/timestamp"},
+             "evidenceIds":{"$ref":"#/$defs/references"},
+             "profileId":{"$ref":"#/$defs/text"}
            }
          },
          "maxItems":256
        },
-       "evidence":
-       {
+       "evidence":{
          "type":"array",
-         "items":
-         {
+         "items":{
            "type":"object",
            "additionalProperties":false,
-           "required":["id","mediaType","digest","subjectId"],
-           "properties":
-           {
-             "id":{"type":"string","minLength":1,"maxLength":2048},
-             "uri":
-             {
+           "required":[
+             "id",
+             "mediaType",
+             "digest",
+             "subjectId",
+             "purpose"
+           ],
+           "properties":{
+             "id":{"$ref":"#/$defs/text"},
+             "uri":{
                "type":"string",
                "format":"uri",
                "minLength":1,
                "maxLength":2048
              },
-             "mediaType":
-             {"type":"string","minLength":1,"maxLength":2048},
+             "mediaType":{"$ref":"#/$defs/text"},
+             "digest":{
+               "type":"object",
+               "additionalProperties":false,
+               "required":["algorithm","value"],
+               "properties":{
+                 "algorithm":{"enum":["sha-256","sha-384","sha-512"]},
+                 "value":{
+                   "type":"string",
+                   "pattern":"^[0-9a-f]+$",
+                   "minLength":1,
+                   "maxLength":2048
+                 }
+               },
+               "allOf":[
+                 {
+                   "if":{
+                     "properties":{"algorithm":{"const":"sha-256"}}
+                   },
+                   "then":{
 
 
 
@@ -618,54 +618,54 @@ Acosta                     Expires 2 July 2027                 [Page 11]
 Internet-Draft           Crypto-Agility Manifest           December 2026
 
 
-             "digest":
-             {
-               "type":"object",
-               "additionalProperties":false,
-               "required":["algorithm","value"],
-               "properties":
-               {
-                 "algorithm":{"enum":["sha-256","sha-384","sha-512"]},
-                 "value":
-                 {
-                   "type":"string",
-                   "pattern":"^[0-9a-f]+$",
-                   "minLength":1,
-                   "maxLength":2048
-                 }
-               },
-               "allOf":
-               [
-                 {
-                   "if":
-                   {"properties":{"algorithm":{"const":"sha-256"}}},
-                   "then":
-                   {
-                     "properties":
-                     {"value":{"minLength":64,"maxLength":64}}
+                     "properties":{
+                       "value":{"minLength":64,"maxLength":64}
+                     }
                    }
                  },
                  {
-                   "if":
-                   {"properties":{"algorithm":{"const":"sha-384"}}},
-                   "then":
-                   {
-                     "properties":
-                     {"value":{"minLength":96,"maxLength":96}}
+                   "if":{
+                     "properties":{"algorithm":{"const":"sha-384"}}
+                   },
+                   "then":{
+                     "properties":{
+                       "value":{"minLength":96,"maxLength":96}
+                     }
                    }
                  },
                  {
-                   "if":
-                   {"properties":{"algorithm":{"const":"sha-512"}}},
-                   "then":
-                   {
-                     "properties":
-                     {"value":{"minLength":128,"maxLength":128}}
+                   "if":{
+                     "properties":{"algorithm":{"const":"sha-512"}}
+                   },
+                   "then":{
+                     "properties":{
+                       "value":{"minLength":128,"maxLength":128}
+                     }
                    }
                  }
                ]
              },
-             "subjectId":
+             "subjectId":{"$ref":"#/$defs/text"},
+             "purpose":{
+               "enum":[
+                 "inventory",
+                 "source",
+                 "observation",
+                 "drill",
+                 "validation",
+                 "deployment"
+               ]
+             },
+             "migrationId":{"$ref":"#/$defs/text"}
+           },
+           "if":{
+             "properties":{
+               "purpose":{"enum":["drill","validation","deployment"]}
+             }
+           },
+           "then":{"required":["migrationId"]},
+           "else":{"not":{"required":["migrationId"]}}
+         },
 
 
 
@@ -674,26 +674,18 @@ Acosta                     Expires 2 July 2027                 [Page 12]
 Internet-Draft           Crypto-Agility Manifest           December 2026
 
 
-             {"type":"string","minLength":1,"maxLength":2048}
-           }
-         },
          "maxItems":256
        },
-       "migration":
-       {
+       "migration":{
          "type":"array",
-         "items":
-         {
+         "items":{
            "type":"object",
            "additionalProperties":false,
-           "required":["id","usage","status"],
-           "properties":
-           {
-             "id":{"type":"string","minLength":1,"maxLength":2048},
-             "usage":
-             {
-               "enum":
-               [
+           "required":["id","usage","status","target","profileIds"],
+           "properties":{
+             "id":{"$ref":"#/$defs/text"},
+             "usage":{
+               "enum":[
                  "key-establishment",
                  "authentication",
                  "signature",
@@ -701,13 +693,10 @@ Internet-Draft           Crypto-Agility Manifest           December 2026
                  "other"
                ]
              },
-             "algorithm":
-             {"type":"string","minLength":1,"maxLength":2048},
-             "target":{"type":"string","minLength":1,"maxLength":2048},
-             "status":
-             {
-               "enum":
-               [
+             "algorithm":{"$ref":"#/$defs/text"},
+             "target":{"$ref":"#/$defs/text"},
+             "status":{
+               "enum":[
                  "unknown",
                  "planned",
                  "blocked",
@@ -716,12 +705,23 @@ Internet-Draft           Crypto-Agility Manifest           December 2026
                  "deployed"
                ]
              },
-             "deadline":
-             {
-               "type":"string",
-               "format":"date-time",
-               "minLength":1,
-               "maxLength":2048,
+             "deadline":{"$ref":"#/$defs/timestamp"},
+             "profileIds":{"$ref":"#/$defs/references","minItems":1},
+             "evidenceIds":{"$ref":"#/$defs/references"},
+             "blockers":{
+               "type":"array",
+               "items":{"$ref":"#/$defs/text"},
+               "maxItems":256
+             },
+             "nextAction":{"$ref":"#/$defs/text"},
+             "drill":{
+               "type":"object",
+               "additionalProperties":false,
+               "required":[
+                 "startedAt",
+                 "endedAt",
+                 "outcome",
+                 "evidenceId"
 
 
 
@@ -730,43 +730,30 @@ Acosta                     Expires 2 July 2027                 [Page 13]
 Internet-Draft           Crypto-Agility Manifest           December 2026
 
 
-               "pattern":
-   "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
-             },
-             "profileIds":
-             {
-               "type":"array",
-               "items":{"type":"string","minLength":1,"maxLength":2048},
-               "maxItems":256,
-               "uniqueItems":true
-             },
-             "evidenceIds":
-             {
-               "type":"array",
-               "items":{"type":"string","minLength":1,"maxLength":2048},
-               "maxItems":256,
-               "uniqueItems":true
-             },
-             "blockers":
-             {
-               "type":"array",
-               "items":{"type":"string","minLength":1,"maxLength":2048},
-               "maxItems":256
+               ],
+               "properties":{
+                 "startedAt":{"$ref":"#/$defs/timestamp"},
+                 "endedAt":{"$ref":"#/$defs/timestamp"},
+                 "outcome":{"enum":["recovered","not-reached"]},
+                 "evidenceId":{"$ref":"#/$defs/text"}
+               }
              }
+           },
+           "if":{"properties":{"status":{"const":"blocked"}}},
+           "then":{
+             "required":["blockers","nextAction"],
+             "properties":{"blockers":{"minItems":1}}
            }
          },
          "maxItems":256
        },
-       "profiles":
-       {
+       "profiles":{
          "type":"array",
          "minItems":1,
-         "items":
-         {
+         "items":{
            "type":"object",
            "additionalProperties":false,
-           "required":
-           [
+           "required":[
              "id",
              "endpointRole",
              "deviceClass",
@@ -775,23 +762,13 @@ Internet-Draft           Crypto-Agility Manifest           December 2026
              "authentication",
              "fallback"
            ],
-           "properties":
-           {
-             "id":{"type":"string","minLength":1,"maxLength":2048},
-
-
-
-Acosta                     Expires 2 July 2027                 [Page 14]
-
-Internet-Draft           Crypto-Agility Manifest           December 2026
-
-
-             "endpointRole":
-             {"enum":["client","server","peer","gateway"]},
-             "deviceClass":
-             {
-               "enum":
-               [
+           "properties":{
+             "id":{"$ref":"#/$defs/text"},
+             "endpointRole":{
+               "enum":["client","server","peer","gateway"]
+             },
+             "deviceClass":{
+               "enum":[
                  "browser",
                  "mobile",
                  "desktop",
@@ -801,39 +778,62 @@ Internet-Draft           Crypto-Agility Manifest           December 2026
                  "industrial",
                  "network",
                  "other"
+
+
+
+Acosta                     Expires 2 July 2027                 [Page 14]
+
+Internet-Draft           Crypto-Agility Manifest           December 2026
+
+
                ]
              },
-             "protocol":
-             {"type":"string","minLength":1,"maxLength":2048},
-             "keyEstablishment":
-             {
+             "protocol":{"$ref":"#/$defs/text"},
+             "keyEstablishment":{
                "type":"array",
-               "items":{"type":"string","minLength":1,"maxLength":2048},
+               "items":{"$ref":"#/$defs/text"},
                "maxItems":256,
                "uniqueItems":true
              },
-             "authentication":
-             {
+             "authentication":{
                "type":"array",
-               "items":{"type":"string","minLength":1,"maxLength":2048},
+               "items":{"$ref":"#/$defs/text"},
                "maxItems":256,
                "uniqueItems":true
              },
-             "fallback":
-             {"enum":["deny-classical","allow-classical","unknown"]},
-             "constraints":
-             {
+             "fallback":{
+               "enum":["deny-classical","allow-classical","unknown"]
+             },
+             "constraints":{
                "type":"array",
-               "items":{"type":"string","minLength":1,"maxLength":2048},
+               "items":{"$ref":"#/$defs/text"},
                "maxItems":256
              },
-             "evidenceIds":
-             {
-               "type":"array",
-               "items":{"type":"string","minLength":1,"maxLength":2048},
-               "maxItems":256,
-               "uniqueItems":true
-             }
+             "evidenceIds":{"$ref":"#/$defs/references"}
+           }
+         },
+         "maxItems":64
+       },
+       "policies":{
+         "type":"array",
+         "items":{
+           "type":"object",
+           "required":["id","scope","source"],
+           "properties":{
+             "id":{"$ref":"#/$defs/text"},
+             "scope":{"$ref":"#/$defs/text"},
+             "source":{"$ref":"#/$defs/text"},
+             "effectiveAt":{"$ref":"#/$defs/timestamp"}
+           },
+           "additionalProperties":false
+         },
+         "maxItems":256
+       },
+       "exceptions":{
+         "type":"array",
+         "items":{
+           "type":"object",
+           "required":["findingId","reason","expiresAt"],
 
 
 
@@ -842,54 +842,54 @@ Acosta                     Expires 2 July 2027                 [Page 15]
 Internet-Draft           Crypto-Agility Manifest           December 2026
 
 
-           }
-         },
-         "maxItems":64
-       },
-       "policies":
-       {
-         "type":"array",
-         "items":
-         {
-           "type":"object",
-           "required":["id","scope","source"],
-           "properties":
-           {
-             "id":{"type":"string","minLength":1,"maxLength":2048},
-             "scope":{"type":"string","minLength":1,"maxLength":2048},
-             "source":{"type":"string","minLength":1,"maxLength":2048},
-             "effectiveAt":
-             {
-               "type":"string",
-               "format":"date-time",
-               "minLength":1,
-               "maxLength":2048,
-               "pattern":
-   "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
-             }
+           "properties":{
+             "findingId":{"$ref":"#/$defs/text"},
+             "reason":{"$ref":"#/$defs/text"},
+             "owner":{"$ref":"#/$defs/text"},
+             "expiresAt":{"$ref":"#/$defs/timestamp"}
            },
            "additionalProperties":false
          },
          "maxItems":256
+       }
+     },
+     "$id":
+     "https://quantakrypto.com/schema/crypto-agility-v3.schema.json",
+     "$defs":{
+       "text":{
+         "type":"string",
+         "minLength":1,
+         "maxLength":2048,
+         "pattern":"\\S"
        },
-       "exceptions":
-       {
+       "timestamp":{
+         "type":"string",
+         "format":"date-time",
+         "minLength":1,
+         "maxLength":2048,
+         "pattern":
+     "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
+       },
+       "references":{
          "type":"array",
-         "items":
-         {
-           "type":"object",
-           "required":["findingId","reason","expiresAt"],
-           "properties":
-           {
-             "findingId":
-             {"type":"string","minLength":1,"maxLength":2048},
-             "reason":{"type":"string","minLength":1,"maxLength":2048},
-             "owner":{"type":"string","minLength":1,"maxLength":2048},
-             "expiresAt":
-             {
-               "type":"string",
-               "format":"date-time",
-               "minLength":1,
+         "items":{"$ref":"#/$defs/text"},
+         "maxItems":256,
+         "uniqueItems":true
+       }
+     }
+   }
+
+Appendix B.  Minimal Example
+
+   This origin declares one TLS server.  Its algorithm inventory and
+   fallback behavior are unknown.  It supplies no runtime measurements.
+
+
+
+
+
+
+
 
 
 
@@ -898,27 +898,8 @@ Acosta                     Expires 2 July 2027                 [Page 16]
 Internet-Draft           Crypto-Agility Manifest           December 2026
 
 
-               "maxLength":2048,
-               "pattern":
-   "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
-             }
-           },
-           "additionalProperties":false
-         },
-         "maxItems":256
-       }
-     },
-     "$id":
-     "https://quantakrypto.com/schema/crypto-agility-v2.schema.json"
-   }
-
-Appendix B.  Minimal Example
-
-   This origin declares one TLS server.  Its algorithm inventory and
-   fallback behavior are unknown.  It supplies no runtime measurements.
-
    {
-     "version": 2,
+     "version": 3,
      "manifestType": "crypto-agility",
      "generatedAt": "2026-10-11T10:00:00Z",
      "expiresAt": "2026-10-12T10:00:00Z",
@@ -946,6 +927,25 @@ Author's Address
    Leon Acosta
    QuantaKrypto
    Email: leon@quantakrypto.com
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

@@ -48,8 +48,9 @@ class ConsumerTests(unittest.TestCase):
     def save_config(self):
         put(self.config_path, json.dumps(self.config).encode())
 
-    def select(self, jti, group='X25519MLKEM768', subject=SUBJECT, observation_changes=None):
-        manifest = json.loads((ROOT/'examples/crypto-agility-v2.json').read_bytes())
+    def select(self, jti, group='X25519MLKEM768', subject=SUBJECT, observation_changes=None, version=3):
+        manifest = json.loads((ROOT/'examples/crypto-agility-v3.json').read_bytes())
+        manifest['version'] = version
         manifest['subject'] = {'kind': 'origin', 'id': subject}
         raw = json.dumps(manifest).encode()
         transcript = TRANSCRIPT.replace(b'X25519MLKEM768', group.encode())
@@ -73,6 +74,22 @@ class ConsumerTests(unittest.TestCase):
     def consumer(self):
         from tools.consumer import Consumer
         return Consumer(self.config_path, self.bundles, self.state)
+
+    def test_even_signed_v2_cannot_replace_the_v3_baseline(self):
+        consumer = self.consumer()
+        current = consumer.check(NOW)
+        self.assertEqual(current['measurements'][0]['status'], 'authenticated-observation')
+        self.assertEqual(current['assessment']['status'], 'blocked')
+        replay = (self.state / 'replay.json').read_bytes()
+        self.select('previous-format', version=2)
+        rejected = consumer.check(NOW)
+        self.assertEqual(rejected['assessment']['status'], 'invalid')
+        self.assertEqual(rejected['assessment']['findings'][0]['code'], 'unsupported-version')
+        self.assertEqual(rejected['measurements'], [])
+        self.assertEqual((self.state / 'replay.json').read_bytes(), replay)
+        self.assertEqual(json.loads((self.state / 'state.json').read_bytes())['assessment'], current['assessment'])
+        self.select('new-format')
+        self.assertEqual(consumer.check(NOW)['measurements'][0]['status'], 'authenticated-observation')
 
     def test_signed_bundle_restart_continuity_and_expiry(self):
         consumer = self.consumer()

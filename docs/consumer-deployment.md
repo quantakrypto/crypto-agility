@@ -2,6 +2,16 @@
 
 `tools.consumer` reads a local observation bundle, verifies it against operator policy and saves alerts for delivery. It runs offline. A separate process handles [email delivery](#durable-email-delivery). A running process alone proves neither acceptance nor delivery.
 
+## Moving to v3
+
+The consumer accepts v3 manifests only. Keep existing replay history and pending alerts. The operator configuration and signed observation formats have their own versions.
+
+1. Generate a fresh declaration from current inventory. Give each migration an explicit target and affected profiles. Bind each drill, validation or deployment record to its migration.
+2. Review the declaration with the [offline verifier](../README.md#try-it-offline). Collect a fresh observation and sign the digests of the new manifest and transcript. Changing only the version invalidates the old binding.
+3. Stage the complete bundle with the new consumer. Coordinate the publisher and consumer switch. Compare the served bytes and confirm a fresh authenticated measurement, the expected findings and the alert queue.
+
+A rejected manifest leaves the last valid assessment intact. A blocked migration remains visible even when a collector authenticates a successful handshake.
+
 ## Inputs and publication
 
 Use separate absolute paths for configuration, bundles and state. Provision them under the consumer account with owner-only directories (0700) and single-link regular files (0600). Resolve physical paths first. The consumer rejects symlinks in any component and cannot protect against another process with the same account or root access.
@@ -10,7 +20,7 @@ Each immutable bundle contains exactly three files.
 
 | File | Required content |
 | --- | --- |
-| `manifest.json` | JSON v2 for `subject.kind: origin` with the exact configured HTTPS origin as `subject.id`. Keep qScan repository data separate. |
+| `manifest.json` | JSON v3 for `subject.kind: origin` with the exact configured HTTPS origin as `subject.id`. Keep qScan repository data separate. |
 | `observation.jwt` | A [signed observation](signed-observations.md) binding the exact manifest and transcript digests. |
 | `transcript.txt` | The unchanged [collector diagnostics](observatory-integration.md). |
 

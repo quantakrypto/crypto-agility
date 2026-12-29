@@ -1,6 +1,6 @@
 # Import a qScan v1 manifest
 
-`tools.qscan` converts a supported repository scan to v2 offline. The [historical v1 example](../examples/crypto-agility.json) includes a draft policy citation and illustrative dates. Use [current guidance](pqc-migration.md#which-guidance-applies) for a new plan.
+`tools.qscan` converts a supported repository scan to v3 offline. The [historical v1 example](../tests/fixtures/qscan-0.5.0.json) includes a draft policy citation and illustrative dates. Use [current guidance](pqc-migration.md#which-guidance-applies) for a new plan.
 
 ## Try the pinned fixture
 
@@ -9,14 +9,14 @@ After the [quick start](../README.md#try-it-offline), run from the repository ro
 ```sh
 mkdir -p build/qscan-example
 cp tests/fixtures/qscan-v1.json build/qscan-example/
-python -c 'import json; print(json.dumps(json.load(open("examples/minimal-v2.json"))["profiles"]))' > build/qscan-example/profiles.json
+python -c 'import json; print(json.dumps(json.load(open("examples/minimal-v3.json"))["profiles"]))' > build/qscan-example/profiles.json
 python -m tools.qscan build/qscan-example/qscan-v1.json \
   --repository quantakrypto/test-fixture --commit 1111111111111111111111111111111111111111 \
   --profiles build/qscan-example/profiles.json --expires-at 2026-10-13T00:00:00Z \
   > build/qscan-example/manifest.json
 ```
 
-Inspect `build/qscan-example/manifest.json`. The RSA finding is `inferred`. The hybrid flag stays `declared`, with null mapped to unknown. The adapter preserves the generation time and binds the original file's exact bytes by SHA-256. Scores, old policy dates and attestation URLs remain in the source. A digest alone cannot authenticate the scanner.
+Inspect `build/qscan-example/manifest.json`. The output uses JSON v3 and marks the input as `purpose: source`. The RSA finding is `inferred`. The hybrid flag stays `declared`, with null mapped to unknown. The adapter preserves the generation time and binds the original file's exact bytes by SHA-256. Scores, old policy dates and attestation URLs remain in the source. A digest alone cannot authenticate the scanner.
 
 ## Use your own scan
 

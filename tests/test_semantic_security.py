@@ -12,8 +12,8 @@ from tools.compatibility import assess_pair
 from tools.evidence import verify_local_evidence
 
 ROOT = Path(__file__).resolve().parents[1]
-SCHEMA = json.loads((ROOT/'schema/crypto-agility-v2.schema.json').read_text())
-EXAMPLE = json.loads((ROOT/'examples/crypto-agility-v2.json').read_text())
+SCHEMA = json.loads((ROOT/'schema/crypto-agility-v3.schema.json').read_text())
+EXAMPLE = json.loads((ROOT/'examples/crypto-agility-v3.json').read_text())
 NOW = dt.datetime(2026, 10, 12, tzinfo=dt.timezone.utc)
 
 class SemanticSecurityTests(unittest.TestCase):
@@ -38,7 +38,7 @@ class SemanticSecurityTests(unittest.TestCase):
 
     def test_missing_evidence_subject_rejected(self):
         m = copy.deepcopy(EXAMPLE)
-        m['evidence'] = [{'id':'e','mediaType':'application/json','digest':{'algorithm':'sha-256','value':'a'*64}}]
+        m['evidence'] = [{'id':'e','purpose':'inventory','mediaType':'application/json','digest':{'algorithm':'sha-256','value':'a'*64}}]
         self.assertIn('schema', self.codes(m))
 
     def test_profile_bound(self):
@@ -71,6 +71,23 @@ class SemanticSecurityTests(unittest.TestCase):
                 client['constraints'] = ['offline or insufficient RAM; requires device test']
                 self.assertEqual(assess_pair(client,server)['status'],'unknown')
 
+    def test_shared_classical_groups_cannot_bypass_either_endpoints_policy(self):
+        client = dict(endpointRole='client', protocol='TLS 1.3', keyEstablishment=['X25519', 'X25519MLKEM768'],
+                      authentication=['ECDSA'], fallback='deny-classical')
+        server = dict(client, endpointRole='server', fallback='allow-classical')
+        self.assertEqual(assess_pair(client, server)['keyEstablishment'], ['X25519MLKEM768'])
+        self.assertEqual(assess_pair(client, dict(server, keyEstablishment=['X25519']))['status'], 'incompatible')
+        self.assertEqual(assess_pair(dict(client, fallback='allow-classical', keyEstablishment=['X25519']),
+                                     dict(server, fallback='deny-classical'))['status'], 'incompatible')
+        self.assertEqual(assess_pair(dict(client, keyEstablishment=['unclassified']),
+                                     dict(server, keyEstablishment=['unclassified']))['status'], 'unknown')
+
+    def test_unrecognized_group_alone_cannot_clear_fallback_review(self):
+        manifest = copy.deepcopy(EXAMPLE)
+        manifest.update(observations=[], migration=[], profiles=manifest['profiles'][:1])
+        manifest['profiles'][0].update(keyEstablishment=['unclassified'], fallback='deny-classical')
+        self.assertEqual(self.codes(manifest), {'unclassified-group'})
+
     def test_gateway_is_only_single_hop(self):
         c={'endpointRole':'client','protocol':'TLS 1.3','keyEstablishment':['X25519'],'authentication':['ECDSA']}
         result=assess_pair(c,dict(c,endpointRole='gateway',deviceClass='network'))
@@ -80,7 +97,8 @@ class SemanticSecurityTests(unittest.TestCase):
     def test_origin_binding_and_serialization(self):
         m=copy.deepcopy(EXAMPLE)
         m['subject']['kind']='origin'
-        for subject in ('https://EXAMPLE.org','https://example.org/','https://example.org:443','https://user@example.org','https://example.org:8443'):
+        for subject in ('https://EXAMPLE.org','https://example.org/','https://example.org:443','https://user@example.org',
+                        'https://example.org:8443','https://example..org','https://example.-org','https://192.0.2.1'):
             m['subject']['id']=subject
             self.assertIn('invalid-origin',self.codes(m))
         m['subject']['id']='https://example.org'

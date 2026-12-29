@@ -4,10 +4,10 @@
 
 | Component | Checks | Limit |
 | --- | --- | --- |
-| `tools.verifier` | Bounded JSON, bundled schema, IDs, timestamps, contradictions and required evidence references | `unverified` means no findings. Evidence stays unchecked. |
+| `tools.verifier` | JSON bounds, schema, scope, deadlines, blockers, drills and optional local digests | `no-findings` leaves assurance `unverified`. |
 | `tools.discovery` | Allowlisted HTTPS, certificates, pinned public IP and bounded conditional caching | HTTP freshness cannot extend evidence validity. |
 | `tools.qscan` | Exact source bytes, repository and commit | Source findings remain inferences. |
-| `tools.compatibility` | Protocol and algorithm intersection for one hop, including explicit constraints | Declared compatibility needs testing with real devices. |
+| `tools.compatibility` | Shared algorithms for one hop, TLS 1.3 fallback rules and explicit constraints | Unknown groups can require review. Test actual devices. |
 | `tools.tls_probe` | TLS 1.3 selected group, certificate, identity and bounded transcript | One address, time and configuration. PQC authentication remains unverified. |
 | `tools.attestation` and `tools.observatory_ingestion` | Pinned key, signed scope, transcript, freshness and replay protection | A collector's statement still needs independent corroboration. |
 | `tools.monitor` and `tools.consumer` | Signed manifest digest, immutable bundles, local trust, replay history and regression baseline | Protect persistent state against loss and rollback. |
@@ -38,9 +38,11 @@ python scripts/check-tests.py
 python -m tools.render_draft --check
 ```
 
-The [validation workflow](https://github.com/quantakrypto/crypto-agility/actions/workflows/verify-v2.yml) retains commit-specific logs and renderings. Releases also require deployment verification. See [IETF readiness](ietf-readiness.md) for separate submission checks.
+The [validation workflow](../.github/workflows/verify-v3.yml) retains commit-specific logs and renderings. Releases also require deployment verification. See [IETF readiness](ietf-readiness.md) for separate submission checks.
 
 ## Historical deployment receipt
+
+This record covers v2. A v3 rollout needs a [fresh signed bundle](consumer-deployment.md#moving-to-v3) and a new deployment check.
 
 On **13 October 2026**, the collector and consumer covered QuantaKrypto's own origin. The consumer used a pinned key, explicit origin, subject and audience authorization, fresh internal KMS status and local withdrawal policy. The issuer serialized signing and publication in one durable ledger.
 

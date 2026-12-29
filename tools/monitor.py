@@ -11,30 +11,25 @@ import hashlib
 import sys
 from pathlib import Path
 import time
-try:
-    from tools.verifier import assess, load_manifest
-    from tools.attestation import ReplayStore
-    from tools.observatory_ingestion import ingest_measurement
-    from tools.discovery import DiscoveryClient
-    from tools.compatibility import assess_pair
-    from tools.state import update_state, fingerprint, acknowledge_alerts, enqueue_failure
-except ModuleNotFoundError:
+
+if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from tools.attestation import ReplayStore
-    from tools.observatory_ingestion import ingest_measurement
-    from tools.discovery import DiscoveryClient
-    from verifier import assess, load_manifest
-    from compatibility import assess_pair
-    from state import update_state, fingerprint, acknowledge_alerts, enqueue_failure
+
+from tools.attestation import ReplayStore
+from tools.compatibility import assess_pair
+from tools.discovery import DiscoveryClient
+from tools.observatory_ingestion import ingest_measurement
+from tools.state import update_state, fingerprint, acknowledge_alerts, enqueue_failure
+from tools.verifier import EXIT_CODES, SCHEMA_PATH, assess, load_manifest
 
 
-def snapshot(manifest, schema, now, *, authenticated_observations=()):
+def snapshot(manifest, schema, now, *, authenticated_observations=(), expected_subject=None, local_origin=None):
     """authenticated_observations must be in-process ingest_measurement successes.
 
     These are trusted function results, never entries read from a manifest/file.
     The CLI intentionally does not accept purported authenticated dictionaries.
     """
-    result = assess(manifest, schema, now)
+    result = assess(manifest, schema, now, expected_subject=expected_subject, local_origin=local_origin)
     manifest = manifest if isinstance(manifest, dict) else {}
     profiles = manifest.get("profiles", []) if result["status"] != "invalid" else []
     clients = [p for p in profiles if p.get("endpointRole") in ("client", "peer")]
@@ -76,7 +71,8 @@ def _bounded_read(path, limit=1048576):
 
 
 def run_once(manifest_path, schema, state_path=None, now=None, *, evidence=None,
-             measurement_cache=None, discovery=None, origin=None, expected_subject=None, input_bytes=None, require_existing_state=False):
+             measurement_cache=None, discovery=None, origin=None, expected_subject=None,
+             input_bytes=None, require_existing_state=False, local_origin=None):
     """Read/refresh, authenticate, assess and atomically record one check.
 
     evidence contains token/transcript/trust paths, audience and ReplayStore.
@@ -102,7 +98,7 @@ def run_once(manifest_path, schema, state_path=None, now=None, *, evidence=None,
         else:
             raw = read_input("manifest", manifest_path)
             manifest = load_manifest(raw)
-        report = snapshot(manifest, schema, now)
+        report = snapshot(manifest, schema, now, expected_subject=expected_subject, local_origin=local_origin)
         measurements = []
         rejection = None
         if evidence and report["assessment"]["status"] != "invalid":
@@ -132,13 +128,15 @@ def run_once(manifest_path, schema, state_path=None, now=None, *, evidence=None,
                         measurement_cache[cache_key] = result
                 else:
                     rejection = result["reason"]
-            report = snapshot(manifest, schema, now, authenticated_observations=measurements)
-            if rejection:
-                report["assessment"]["findings"].append({"code": "measurement-rejected", "ref": rejection})
-                report["assessment"]["status"] = "needs-review"
-            elif any(m["status"] == "stale" for m in report["measurements"]):
-                report["assessment"]["findings"].append({"code": "measurement-expired", "ref": report["subject"]})
-                report["assessment"]["status"] = "needs-review"
+            report = snapshot(manifest, schema, now, authenticated_observations=measurements,
+                              expected_subject=expected_subject, local_origin=local_origin)
+            if rejection or any(m["status"] == "stale" for m in report["measurements"]):
+                assessment = report["assessment"]
+                assessment["findings"].append(
+                    {"code": "measurement-rejected", "ref": rejection} if rejection else
+                    {"code": "measurement-expired", "ref": report["subject"]})
+                if assessment["status"] == "no-findings":
+                    assessment["status"] = "needs-review"
         if state_path and report["assessment"]["status"] != "invalid":
             report["changes"] = update_state(state_path, report, require_existing=require_existing_state)
     except (OSError, ValueError, TypeError, KeyError, RecursionError) as exc:
@@ -164,13 +162,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("manifest", type=Path, nargs="?")
     parser.add_argument("--origin", help="explicit public HTTPS discovery origin")
-    parser.add_argument("--subject", help="expected manifest subject for remote discovery")
+    parser.add_argument("--subject", help="expected manifest subject, required for remote discovery")
     parser.add_argument("--token", type=Path, help="locally supplied compact observation JWT")
     parser.add_argument("--transcript", type=Path)
     parser.add_argument("--trust", type=Path, help="operator-provisioned issuer configuration")
     parser.add_argument("--audience")
     parser.add_argument("--replay-state", type=Path)
-    parser.add_argument("--schema", type=Path, default=Path("schema/crypto-agility-v2.schema.json"))
     parser.add_argument("--output", type=Path)
     parser.add_argument("--state", type=Path, help="owner-only local state for regression detection")
     parser.add_argument("--ack-alert", action="append", default=[], metavar="DELIVERY_ID",
@@ -179,7 +176,7 @@ def main():
     parser.add_argument("--iterations", type=int, default=1, help="number of checks, 0 repeats until interrupted")
     args = parser.parse_args()
     if args.ack_alert:
-        if not args.state or any((args.manifest, args.origin, args.token, args.transcript,
+        if not args.state or any((args.manifest, args.origin, args.subject, args.token, args.transcript,
                                   args.trust, args.audience, args.replay_state, args.output)):
             parser.error("--ack-alert requires --state and no monitoring inputs or output")
         try:
@@ -200,7 +197,7 @@ def main():
     measurement_cache = {}
     discovery = DiscoveryClient([args.origin]) if args.origin else None
     try:
-        schema = json.loads(args.schema.read_bytes())
+        schema = json.loads(SCHEMA_PATH.read_bytes())
     except (OSError, ValueError) as exc:
         parser.exit(2, "schema could not be loaded: " + str(exc) + "\n")
     count = 0
@@ -214,7 +211,7 @@ def main():
             args.output.write_text(output)
         else:
             print(output, end="", flush=True)
-        exit_code = max(exit_code, int(report["assessment"]["status"] != "unverified"))
+        exit_code = max(exit_code, EXIT_CODES[report["assessment"]["status"]])
         count += 1
         if args.iterations == 0 or count < args.iterations:
             time.sleep(args.interval)

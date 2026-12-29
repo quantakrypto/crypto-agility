@@ -31,7 +31,7 @@ class HTTPSDiscoveryTests(unittest.TestCase):
             cert_path, key_path = root / 'ca.pem', root / 'key.pem'
             cert_path.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
             key_path.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
-            manifest = json.loads((Path(__file__).resolve().parents[1] / 'examples/crypto-agility-v2.json').read_text())
+            manifest = json.loads((Path(__file__).resolve().parents[1] / 'examples/crypto-agility-v3.json').read_text())
             manifest['subject']['id'] = 'https://localhost'
             manifest['generatedAt'] = (now - dt.timedelta(minutes=1)).strftime('%Y-%m-%dT%H:%M:%SZ')
             manifest['expiresAt'] = (now + dt.timedelta(minutes=5)).strftime('%Y-%m-%dT%H:%M:%SZ')

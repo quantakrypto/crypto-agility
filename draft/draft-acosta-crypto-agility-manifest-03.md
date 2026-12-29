@@ -38,11 +38,11 @@ The JSON object MUST conform to the schema in Appendix A (JSON Schema 2020-12 [J
 
 Documents MUST NOT exceed 1048576 octets or 16 nested containers. Arrays hold up to 256 entries, except `profiles`, which holds up to 64. Strings contain at most 2048 Unicode code points unless the schema sets a tighter bound.
 
-Each `id` MUST be unique within its collection. All `profileIds` and `evidenceIds` MUST resolve within this document. Consumers MUST flag missing references, future observations and conflicting supported and unsupported values for one capability.
+Each `id` MUST be unique within its collection. Profile, migration and evidence references MUST resolve in this document. Consumers MUST reject missing references and flag future observations.
 
 ### Subject and Validity
 
-Set `version` to the integer 2 and `manifestType` to `crypto-agility`. The required `subject` contains `kind` and `id`. Optional `environment` and `commit` provide context without proving deployment.
+Set `version` to the integer 3 and `manifestType` to `crypto-agility`. The required `subject` contains `kind` and `id`. Optional `environment` and `commit` provide context without proving deployment.
 
 `generatedAt` and `expiresAt` bound the manifest's lifetime. Measurement times are separate. Use UTC [RFC3339](https://www.rfc-editor.org/info/rfc3339) with uppercase T and Z, optional fractions of one to six digits and no leap seconds. Consumers MUST check calendar values and reject expiry at or before generation. They MUST NOT treat expired data as current. A consumer MAY allow clock skew. The reference manifest verifier allows future timestamps up to 300 seconds ahead.
 
@@ -56,17 +56,23 @@ The `fallback` field describes whether the endpoint allows classical-only key es
 
 The required `observations` array may be empty. Each observation records `id`, `capability`, `value` (supported, unsupported or unknown), `method` and `observedAt`. For declared or inferred claims, the timestamp records when the assertion was made. A runtime observation records the measurement time and requires at least one entry in `evidenceIds`.
 
-There is no global capability registry. Producers SHOULD use registered protocol identifiers or unambiguous implementation names where available.
+An optional `profileId` limits a claim to one endpoint profile. Otherwise the claim describes the subject. Consumers MUST flag supported and unsupported values for the same capability in the same scope. Producers SHOULD use registered protocol identifiers or unambiguous implementation names.
 
-Each entry in the optional `evidence` array contains `id`, `mediaType`, `digest`, `subjectId` and optionally `uri`. The `subjectId` MUST equal `subject.id`. The digest pairs `algorithm` (sha-256, sha-384 or sha-512) with a lowercase hexadecimal `value` of 64, 96 or 128 digits respectively [RFC6234](https://www.rfc-editor.org/info/rfc6234).
+Each entry in the optional `evidence` array contains `id`, `purpose`, `mediaType`, `digest`, `subjectId` and optionally `uri`. The `subjectId` MUST equal `subject.id`. The digest pairs `algorithm` (sha-256, sha-384 or sha-512) with a lowercase hexadecimal `value` of 64, 96 or 128 digits respectively [RFC6234](https://www.rfc-editor.org/info/rfc6234).
+
+Profile references MUST point to evidence with purpose `inventory` or `observation`. Runtime observations MUST reference `observation` evidence. A source scan uses `source`. Evidence for a `drill`, `validation` or `deployment` MUST identify the related change with `migrationId`.
 
 Remove HTTP content codings, then hash the complete evidence bytes before parsing or reserialization. Consumers MUST verify the digest before interpreting the evidence. A match establishes byte integrity relative to the declaration. Authenticity requires a separate check.
 
 ### Migration, Policies and Exceptions
 
-The required `migration` array may be empty. Each entry has `id`, `usage` and `status` (unknown, planned, blocked, in-progress, validated or deployed). Optional fields include `algorithm`, `target`, `deadline`, `profileIds`, `evidenceIds` and `blockers`.
+The required `migration` array may be empty. Each entry identifies one change by `id`, `usage`, `target` and a nonempty list of affected `profileIds`. Optional `algorithm` describes current use. Optional `deadline` gives the intended deployment time.
 
-For example, a staged certificate change can reveal a client trust constraint. The producer can link the exercise report to a blocked authentication record while tracking firmware signatures separately. A producer claiming validated or deployed status MUST supply at least one evidence identifier. The consumer MUST independently verify the relevant evidence before relying on that claim.
+Set `status` to unknown, planned, blocked, in-progress, validated or deployed. A blocked entry MUST list `blockers` and propose a `nextAction`. Consumers MUST treat these as untrusted text and MUST NOT execute instructions from the manifest.
+
+Migration `evidenceIds` MUST refer to validation or deployment evidence for this change. A validated or deployed claim MUST include evidence of the corresponding purpose. Consumers MUST independently verify the relevant evidence before relying on a claim.
+
+An optional `drill` records a recovery exercise. Its `evidenceId` MUST reference drill evidence for this change. Its `endedAt` MUST follow `startedAt` and MUST NOT exceed `generatedAt`. Set `outcome` to `recovered` if all affected functions recovered at the recorded end. Otherwise use `not-reached`. In that case the elapsed time measures only the exercise window. Drill evidence alone cannot establish validation or deployment.
 
 Optional `policies` describe `id`, `scope`, `source` and optionally `effectiveAt`. Optional `exceptions` record `findingId`, `reason`, `expiresAt` and optionally `owner`. Consumers MUST NOT suppress findings based on either collection without separate local authorization. Expired or unowned exceptions are invalid for enforcement.
 
@@ -119,16 +125,15 @@ URI suffix: crypto-agility.json. Change controller: Leon Acosta (leon@quantakryp
 This schema is normative. Check references, time ordering, unique identifiers, subject binding and evidence separately. Use the bundled schema. Validators MUST NOT fetch schemas selected by an untrusted manifest.
 
 <details>
-<summary>Show the full v2 schema</summary>
+<summary>Show the full v3 schema</summary>
 
 ```json
 {
   "$schema":"https://json-schema.org/draft/2020-12/schema",
-  "title":"Crypto-Agility Manifest version 2",
+  "title":"Crypto-Agility Manifest version 3",
   "type":"object",
   "additionalProperties":false,
-  "required":
-  [
+  "required":[
     "version",
     "manifestType",
     "generatedAt",
@@ -138,39 +143,18 @@ This schema is normative. Check references, time ordering, unique identifiers, s
     "migration",
     "profiles"
   ],
-  "properties":
-  {
-    "version":{"const":2},
+  "properties":{
+    "version":{"const":3},
     "manifestType":{"const":"crypto-agility"},
-    "generatedAt":
-    {
-      "type":"string",
-      "format":"date-time",
-      "minLength":1,
-      "maxLength":2048,
-      "pattern":
-"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
-    },
-    "expiresAt":
-    {
-      "type":"string",
-      "format":"date-time",
-      "minLength":1,
-      "maxLength":2048,
-      "pattern":
-"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
-    },
-    "subject":
-    {
+    "generatedAt":{"$ref":"#/$defs/timestamp"},
+    "expiresAt":{"$ref":"#/$defs/timestamp"},
+    "subject":{
       "type":"object",
       "additionalProperties":false,
       "required":["kind","id"],
-      "properties":
-      {
-        "kind":
-        {
-          "enum":
-          [
+      "properties":{
+        "kind":{
+          "enum":[
             "origin",
             "service",
             "repository",
@@ -178,135 +162,135 @@ This schema is normative. Check references, time ordering, unique identifiers, s
             "device-fleet"
           ]
         },
-        "id":{"type":"string","minLength":1,"maxLength":2048},
-        "environment":
-        {"type":"string","minLength":1,"maxLength":2048},
-        "commit":{"type":"string","minLength":1,"maxLength":2048}
+        "id":{"$ref":"#/$defs/text"},
+        "environment":{"$ref":"#/$defs/text"},
+        "commit":{"$ref":"#/$defs/text"}
       }
     },
-    "observations":
-    {
+    "observations":{
       "type":"array",
-      "items":
-      {
+      "items":{
         "type":"object",
         "additionalProperties":false,
-        "required":["id","capability","value","method","observedAt"],
-        "properties":
-        {
-          "id":{"type":"string","minLength":1,"maxLength":2048},
-          "capability":
-          {"type":"string","minLength":1,"maxLength":2048},
+        "required":[
+          "id",
+          "capability",
+          "value",
+          "method",
+          "observedAt"
+        ],
+        "properties":{
+          "id":{"$ref":"#/$defs/text"},
+          "capability":{"$ref":"#/$defs/text"},
           "value":{"enum":["supported","unsupported","unknown"]},
           "method":{"enum":["observed","inferred","declared"]},
-          "observedAt":
-          {
-            "type":"string",
-            "format":"date-time",
-            "minLength":1,
-            "maxLength":2048,
-            "pattern":
-"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
-          },
-          "evidenceIds":
-          {
-            "type":"array",
-            "items":{"type":"string","minLength":1,"maxLength":2048},
-            "maxItems":256,
-            "uniqueItems":true
-          }
+          "observedAt":{"$ref":"#/$defs/timestamp"},
+          "evidenceIds":{"$ref":"#/$defs/references"},
+          "profileId":{"$ref":"#/$defs/text"}
         }
       },
       "maxItems":256
     },
-    "evidence":
-    {
+    "evidence":{
       "type":"array",
-      "items":
-      {
+      "items":{
         "type":"object",
         "additionalProperties":false,
-        "required":["id","mediaType","digest","subjectId"],
-        "properties":
-        {
-          "id":{"type":"string","minLength":1,"maxLength":2048},
-          "uri":
-          {
+        "required":[
+          "id",
+          "mediaType",
+          "digest",
+          "subjectId",
+          "purpose"
+        ],
+        "properties":{
+          "id":{"$ref":"#/$defs/text"},
+          "uri":{
             "type":"string",
             "format":"uri",
             "minLength":1,
             "maxLength":2048
           },
-          "mediaType":
-          {"type":"string","minLength":1,"maxLength":2048},
-          "digest":
-          {
+          "mediaType":{"$ref":"#/$defs/text"},
+          "digest":{
             "type":"object",
             "additionalProperties":false,
             "required":["algorithm","value"],
-            "properties":
-            {
+            "properties":{
               "algorithm":{"enum":["sha-256","sha-384","sha-512"]},
-              "value":
-              {
+              "value":{
                 "type":"string",
                 "pattern":"^[0-9a-f]+$",
                 "minLength":1,
                 "maxLength":2048
               }
             },
-            "allOf":
-            [
+            "allOf":[
               {
-                "if":
-                {"properties":{"algorithm":{"const":"sha-256"}}},
-                "then":
-                {
-                  "properties":
-                  {"value":{"minLength":64,"maxLength":64}}
+                "if":{
+                  "properties":{"algorithm":{"const":"sha-256"}}
+                },
+                "then":{
+                  "properties":{
+                    "value":{"minLength":64,"maxLength":64}
+                  }
                 }
               },
               {
-                "if":
-                {"properties":{"algorithm":{"const":"sha-384"}}},
-                "then":
-                {
-                  "properties":
-                  {"value":{"minLength":96,"maxLength":96}}
+                "if":{
+                  "properties":{"algorithm":{"const":"sha-384"}}
+                },
+                "then":{
+                  "properties":{
+                    "value":{"minLength":96,"maxLength":96}
+                  }
                 }
               },
               {
-                "if":
-                {"properties":{"algorithm":{"const":"sha-512"}}},
-                "then":
-                {
-                  "properties":
-                  {"value":{"minLength":128,"maxLength":128}}
+                "if":{
+                  "properties":{"algorithm":{"const":"sha-512"}}
+                },
+                "then":{
+                  "properties":{
+                    "value":{"minLength":128,"maxLength":128}
+                  }
                 }
               }
             ]
           },
-          "subjectId":
-          {"type":"string","minLength":1,"maxLength":2048}
-        }
+          "subjectId":{"$ref":"#/$defs/text"},
+          "purpose":{
+            "enum":[
+              "inventory",
+              "source",
+              "observation",
+              "drill",
+              "validation",
+              "deployment"
+            ]
+          },
+          "migrationId":{"$ref":"#/$defs/text"}
+        },
+        "if":{
+          "properties":{
+            "purpose":{"enum":["drill","validation","deployment"]}
+          }
+        },
+        "then":{"required":["migrationId"]},
+        "else":{"not":{"required":["migrationId"]}}
       },
       "maxItems":256
     },
-    "migration":
-    {
+    "migration":{
       "type":"array",
-      "items":
-      {
+      "items":{
         "type":"object",
         "additionalProperties":false,
-        "required":["id","usage","status"],
-        "properties":
-        {
-          "id":{"type":"string","minLength":1,"maxLength":2048},
-          "usage":
-          {
-            "enum":
-            [
+        "required":["id","usage","status","target","profileIds"],
+        "properties":{
+          "id":{"$ref":"#/$defs/text"},
+          "usage":{
+            "enum":[
               "key-establishment",
               "authentication",
               "signature",
@@ -314,13 +298,10 @@ This schema is normative. Check references, time ordering, unique identifiers, s
               "other"
             ]
           },
-          "algorithm":
-          {"type":"string","minLength":1,"maxLength":2048},
-          "target":{"type":"string","minLength":1,"maxLength":2048},
-          "status":
-          {
-            "enum":
-            [
+          "algorithm":{"$ref":"#/$defs/text"},
+          "target":{"$ref":"#/$defs/text"},
+          "status":{
+            "enum":[
               "unknown",
               "planned",
               "blocked",
@@ -329,49 +310,47 @@ This schema is normative. Check references, time ordering, unique identifiers, s
               "deployed"
             ]
           },
-          "deadline":
-          {
-            "type":"string",
-            "format":"date-time",
-            "minLength":1,
-            "maxLength":2048,
-            "pattern":
-"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
-          },
-          "profileIds":
-          {
+          "deadline":{"$ref":"#/$defs/timestamp"},
+          "profileIds":{"$ref":"#/$defs/references","minItems":1},
+          "evidenceIds":{"$ref":"#/$defs/references"},
+          "blockers":{
             "type":"array",
-            "items":{"type":"string","minLength":1,"maxLength":2048},
-            "maxItems":256,
-            "uniqueItems":true
-          },
-          "evidenceIds":
-          {
-            "type":"array",
-            "items":{"type":"string","minLength":1,"maxLength":2048},
-            "maxItems":256,
-            "uniqueItems":true
-          },
-          "blockers":
-          {
-            "type":"array",
-            "items":{"type":"string","minLength":1,"maxLength":2048},
+            "items":{"$ref":"#/$defs/text"},
             "maxItems":256
+          },
+          "nextAction":{"$ref":"#/$defs/text"},
+          "drill":{
+            "type":"object",
+            "additionalProperties":false,
+            "required":[
+              "startedAt",
+              "endedAt",
+              "outcome",
+              "evidenceId"
+            ],
+            "properties":{
+              "startedAt":{"$ref":"#/$defs/timestamp"},
+              "endedAt":{"$ref":"#/$defs/timestamp"},
+              "outcome":{"enum":["recovered","not-reached"]},
+              "evidenceId":{"$ref":"#/$defs/text"}
+            }
           }
+        },
+        "if":{"properties":{"status":{"const":"blocked"}}},
+        "then":{
+          "required":["blockers","nextAction"],
+          "properties":{"blockers":{"minItems":1}}
         }
       },
       "maxItems":256
     },
-    "profiles":
-    {
+    "profiles":{
       "type":"array",
       "minItems":1,
-      "items":
-      {
+      "items":{
         "type":"object",
         "additionalProperties":false,
-        "required":
-        [
+        "required":[
           "id",
           "endpointRole",
           "deviceClass",
@@ -380,15 +359,13 @@ This schema is normative. Check references, time ordering, unique identifiers, s
           "authentication",
           "fallback"
         ],
-        "properties":
-        {
-          "id":{"type":"string","minLength":1,"maxLength":2048},
-          "endpointRole":
-          {"enum":["client","server","peer","gateway"]},
-          "deviceClass":
-          {
-            "enum":
-            [
+        "properties":{
+          "id":{"$ref":"#/$defs/text"},
+          "endpointRole":{
+            "enum":["client","server","peer","gateway"]
+          },
+          "deviceClass":{
+            "enum":[
               "browser",
               "mobile",
               "desktop",
@@ -400,89 +377,57 @@ This schema is normative. Check references, time ordering, unique identifiers, s
               "other"
             ]
           },
-          "protocol":
-          {"type":"string","minLength":1,"maxLength":2048},
-          "keyEstablishment":
-          {
+          "protocol":{"$ref":"#/$defs/text"},
+          "keyEstablishment":{
             "type":"array",
-            "items":{"type":"string","minLength":1,"maxLength":2048},
+            "items":{"$ref":"#/$defs/text"},
             "maxItems":256,
             "uniqueItems":true
           },
-          "authentication":
-          {
+          "authentication":{
             "type":"array",
-            "items":{"type":"string","minLength":1,"maxLength":2048},
+            "items":{"$ref":"#/$defs/text"},
             "maxItems":256,
             "uniqueItems":true
           },
-          "fallback":
-          {"enum":["deny-classical","allow-classical","unknown"]},
-          "constraints":
-          {
+          "fallback":{
+            "enum":["deny-classical","allow-classical","unknown"]
+          },
+          "constraints":{
             "type":"array",
-            "items":{"type":"string","minLength":1,"maxLength":2048},
+            "items":{"$ref":"#/$defs/text"},
             "maxItems":256
           },
-          "evidenceIds":
-          {
-            "type":"array",
-            "items":{"type":"string","minLength":1,"maxLength":2048},
-            "maxItems":256,
-            "uniqueItems":true
-          }
+          "evidenceIds":{"$ref":"#/$defs/references"}
         }
       },
       "maxItems":64
     },
-    "policies":
-    {
+    "policies":{
       "type":"array",
-      "items":
-      {
+      "items":{
         "type":"object",
         "required":["id","scope","source"],
-        "properties":
-        {
-          "id":{"type":"string","minLength":1,"maxLength":2048},
-          "scope":{"type":"string","minLength":1,"maxLength":2048},
-          "source":{"type":"string","minLength":1,"maxLength":2048},
-          "effectiveAt":
-          {
-            "type":"string",
-            "format":"date-time",
-            "minLength":1,
-            "maxLength":2048,
-            "pattern":
-"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
-          }
+        "properties":{
+          "id":{"$ref":"#/$defs/text"},
+          "scope":{"$ref":"#/$defs/text"},
+          "source":{"$ref":"#/$defs/text"},
+          "effectiveAt":{"$ref":"#/$defs/timestamp"}
         },
         "additionalProperties":false
       },
       "maxItems":256
     },
-    "exceptions":
-    {
+    "exceptions":{
       "type":"array",
-      "items":
-      {
+      "items":{
         "type":"object",
         "required":["findingId","reason","expiresAt"],
-        "properties":
-        {
-          "findingId":
-          {"type":"string","minLength":1,"maxLength":2048},
-          "reason":{"type":"string","minLength":1,"maxLength":2048},
-          "owner":{"type":"string","minLength":1,"maxLength":2048},
-          "expiresAt":
-          {
-            "type":"string",
-            "format":"date-time",
-            "minLength":1,
-            "maxLength":2048,
-            "pattern":
-"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
-          }
+        "properties":{
+          "findingId":{"$ref":"#/$defs/text"},
+          "reason":{"$ref":"#/$defs/text"},
+          "owner":{"$ref":"#/$defs/text"},
+          "expiresAt":{"$ref":"#/$defs/timestamp"}
         },
         "additionalProperties":false
       },
@@ -490,7 +435,29 @@ This schema is normative. Check references, time ordering, unique identifiers, s
     }
   },
   "$id":
-  "https://quantakrypto.com/schema/crypto-agility-v2.schema.json"
+  "https://quantakrypto.com/schema/crypto-agility-v3.schema.json",
+  "$defs":{
+    "text":{
+      "type":"string",
+      "minLength":1,
+      "maxLength":2048,
+      "pattern":"\\S"
+    },
+    "timestamp":{
+      "type":"string",
+      "format":"date-time",
+      "minLength":1,
+      "maxLength":2048,
+      "pattern":
+  "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:[0-5]\\d(?:\\.\\d{1,6})?Z$"
+    },
+    "references":{
+      "type":"array",
+      "items":{"$ref":"#/$defs/text"},
+      "maxItems":256,
+      "uniqueItems":true
+    }
+  }
 }
 ```
 
@@ -502,7 +469,7 @@ This origin declares one TLS server. Its algorithm inventory and fallback behavi
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "manifestType": "crypto-agility",
   "generatedAt": "2026-10-11T10:00:00Z",
   "expiresAt": "2026-10-12T10:00:00Z",

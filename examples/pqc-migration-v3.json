@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "manifestType": "crypto-agility",
   "generatedAt": "2026-12-15T11:00:00Z",
   "expiresAt": "2026-12-22T11:00:00Z",
@@ -48,7 +48,13 @@
       "status": "blocked",
       "profileIds": ["updater", "download"],
       "blockers": ["The updater rejects the replacement certificate chain"],
-      "evidenceIds": ["staging-drill"]
+      "nextAction": "Install the replacement issuer in the staging trust store and repeat the download.",
+      "drill": {
+        "startedAt": "2026-12-15T10:00:00Z",
+        "endedAt": "2026-12-15T10:30:00Z",
+        "outcome": "not-reached",
+        "evidenceId": "staging-drill"
+      }
     },
     {
       "id": "firmware-verification",
@@ -69,6 +75,8 @@
   "evidence": [
     {
       "id": "staging-drill",
+      "purpose": "drill",
+      "migrationId": "server-identity",
       "subjectId": "https://updates.example.org",
       "mediaType": "text/plain",
       "uri": "file:staging-drill.txt",

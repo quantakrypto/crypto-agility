@@ -4,7 +4,7 @@ Start with one service and one decision. Can the update server stop accepting cl
 
 ## Read a migration record
 
-The [staging manifest](../examples/pqc-migration-v2.json) describes a fictional firmware service. Run the [offline example](../README.md#try-it-offline) to see its plans alongside the verifier's findings.
+The [staging manifest](../examples/pqc-migration-v3.json) describes a fictional firmware service. Run the [offline example](../README.md#try-it-offline) to see its plans alongside the verifier's findings.
 
 | `migration[].usage` | What the example says | What to check next |
 | --- | --- | --- |
@@ -12,28 +12,22 @@ The [staging manifest](../examples/pqc-migration-v2.json) describes a fictional 
 | `authentication` | Both endpoints support [`mldsa65`](https://datatracker.ietf.org/doc/draft-ietf-tls-mldsa/). The updater trusts only the old RSA issuer. | Update the staging trust store and repeat the certificate change with representative clients. |
 | `signature` | The team plans to verify firmware with ML-DSA. | Test the boot verifier and update path on the target hardware. |
 
-Use `profileIds` to name affected endpoints. Give each change its own `status`, `target` and `blockers`. Record a `deadline` only when it applies to this deployment. The June date in the example is fictional. A `validated` or `deployed` claim requires `evidenceIds` and the consumer must verify the evidence before relying on it.
+Give each change a `target` and list its affected `profileIds`. A `blocked` change needs `blockers` and a proposed `nextAction`. If deployment has a deadline, record it in UTC. The verifier flags an unfinished change as overdue at that instant. The June date here is fictional.
+
+For `validated` or `deployed`, link `evidenceIds` to records with the same `migrationId` and the corresponding purpose, `validation` or `deployment`. Check provenance and scope before relying on a claim.
 
 ## Record a QRAMM drill
 
 The [Quantum Readiness Assessment and Migration Methodology (QRAMM)](https://qramm.org/framework.html) covers inventory, governance, data protection and implementation readiness. Its [Time to Distrust drill](https://qramm.org/learn/t2d-drill-kit.html) tests how long a service takes to recover after it stops trusting one algorithm family in staging.
 
-In the [sample report](../examples/staging-drill.txt), the team stopped after 30 minutes with the updater still unable to connect. Record **not reached** because the service never recovered within the test window. Include the family, service, date, [time to recovery or incomplete result](https://qramm.org/learn/time-to-distrust.html) and remaining blocker in a report. Reference it from the affected migration. Keep the full inventory and sensitive drill details private.
+In the [sample report](../examples/staging-drill.txt), the team stopped after 30 minutes with the updater still unable to connect. Record the service, algorithm family, timing and remaining blocker. Keep sensitive details private. Link the report through `drill.evidenceId`.
 
-To check the sample report's bytes locally, run this from the repository root after the quick start.
+| `drill.outcome` | Meaning of `endedAt` | Verifier result |
+| --- | --- | --- |
+| `not-reached` | The exercise stopped with functions still unavailable. | `windowSeconds` is 1800 in the example. `recoverySeconds` is null. |
+| `recovered` | All affected functions resumed. | `recoverySeconds` is the elapsed time since `startedAt`. |
 
-```sh
-python - <<'PY'
-from pathlib import Path
-from tools.evidence import verify_local_evidence
-from tools.verifier import load_manifest
-
-manifest = load_manifest(Path("examples/pqc-migration-v2.json").read_bytes())
-print(verify_local_evidence(manifest, "examples"))
-PY
-```
-
-`digest-valid` means the file matches the manifest. The report supplies context for a blocked change. It contributes no live TLS observation, production result or organizational readiness score.
+The [quick start](../README.md#try-it-offline) checks the file locally. `digest-valid` means the report matches its declaration. It establishes neither [recovery](https://qramm.org/learn/time-to-distrust.html) nor deployment.
 
 ## Which guidance applies?
 

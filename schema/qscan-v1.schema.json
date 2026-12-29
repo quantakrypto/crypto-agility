@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dandelionlabs.io/schema/crypto-agility.schema.json",
-  "title": "Crypto-Agility Manifest",
-  "description": "A small, versioned, machine-readable JSON document a project publishes at /.well-known/crypto-agility.json to declare its cryptographic posture, CBOM summary, optional attestation link, migration policy, and optional self-declared conformance. See draft-acosta-crypto-agility-manifest-01.",
+  "title": "qScan v1 input",
+  "description": "Source format for the offline qScan adapter. Use the v3 manifest schema for new declarations.",
   "type": "object",
   "required": [
     "version",

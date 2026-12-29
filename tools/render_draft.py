@@ -32,7 +32,7 @@ def render_section(section, targets, level=2):
         elif element.tag == 'sourcecode':
             fold = section.get('anchor') == 'schema'
             if fold:
-                lines += ['<details>', '<summary>Show the full v2 schema</summary>', '']
+                lines += ['<details>', '<summary>Show the full v3 schema</summary>', '']
             lines += ['```' + element.attrib.get('type', ''), element.text or '', '```', '']
             if fold:
                 lines += ['</details>', '']

@@ -1,6 +1,6 @@
 # Internet-Draft status
 
-On 29 December 2026 the [IETF Datatracker](https://datatracker.ietf.org/doc/draft-acosta-crypto-agility-manifest/) listed **-02** as the latest posted revision. This repository prepares [**-03**](../draft/draft-acosta-crypto-agility-manifest-03.md). Both describe JSON `version: 2`. This individual proposal has no IETF endorsement. Provisional [registration of the well-known suffix](https://www.iana.org/assignments/well-known-uris/) remains a proposal.
+On 29 December 2026 the [IETF Datatracker](https://datatracker.ietf.org/doc/draft-acosta-crypto-agility-manifest/) listed **-02** as the latest posted revision. This repository prepares [**-03**](../draft/draft-acosta-crypto-agility-manifest-03.md). The posted draft describes JSON v2. The working draft specifies v3. This individual proposal has no IETF endorsement. Provisional [registration of the well-known suffix](https://www.iana.org/assignments/well-known-uris/) remains a proposal.
 
 ## Before submission
 

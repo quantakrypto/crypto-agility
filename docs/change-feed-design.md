@@ -2,9 +2,9 @@
 
 ## Publish one declaration
 
-1. Start with the [minimal origin](../examples/minimal-v2.json). Set `subject.id` to the canonical HTTPS origin, such as `https://example.org`, without a trailing slash or default port. Supply fresh UTC generation and expiry times.
+1. Start with the [minimal origin](../examples/minimal-v3.json). Set `subject.id` to the canonical HTTPS origin, such as `https://example.org`, without a trailing slash or default port. Supply fresh UTC generation and expiry times.
 2. List known endpoint profiles. Leave unknown algorithm lists empty and record uncertain fallback as `unknown`. Keep secrets, device identifiers, private hostnames and detailed inventories out of public files.
-3. Check your file with `python -m tools.verifier manifest.json --format text`. Resolve invalid input and review every finding. [Evidence](runtime-evidence.md) needs separate verification.
+3. Check your file with `python -m tools.verifier manifest.json --subject https://example.org --format text` using your independently configured origin. Resolve invalid input and review every finding. [Evidence](runtime-evidence.md) needs separate verification.
 4. Serve the exact UTF-8 JSON at `/.well-known/crypto-agility.json` over HTTPS on port 443 with `Content-Type: application/json`, no redirects and no compression. Include Cache-Control and ETag or Last-Modified. Verify the public response bytes after publishing.
 
 ## Fetch and refresh

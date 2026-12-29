@@ -10,7 +10,13 @@ A manifest describes one subject. Read the method before interpreting a capabili
 
 The [QRAMM census](https://qramm.org/talks.html) illustrates why library support, source references and negotiated connections answer different questions.
 
+Set `profileId` for endpoint-specific claims. Without it the claim covers the subject. A client and server can report different support for the same capability.
+
 ## What the consumer checks
+
+An evidence record names its `purpose`. Use `inventory` or `observation` for profiles, `source` for a scan and `observation` for a runtime measurement. Bind `drill`, `validation` and `deployment` evidence to the exact `migrationId`. A [staging drill](pqc-migration.md#record-a-qramm-drill) cannot substantiate a rollout.
+
+Use `--evidence-root` with a dedicated local directory to check relative `file:` references. Without it the verifier reports `unchecked`. It never fetches remote evidence.
 
 A digest ties a declaration to specific bytes. A [verified signature](signed-observations.md) authenticates the collector's statement. The monitor also requires the signed digest of the exact manifest. Neither check corroborates the measurement.
 

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from jsonschema import Draft202012Validator, FormatChecker, ValidationError
 from tools.discovery import strict_json
-from tools.verifier import parse_time
+from tools.verifier import SCHEMA_PATH, parse_time
 
 ROOT = Path(__file__).resolve().parents[1]
 QSCAN_SOURCE_COMMIT = '6a81b5537eaedf61f259334b4e430e580c35942c'
@@ -27,7 +27,7 @@ def convert_qscan(raw, *, repository, commit, profiles, expires_at):
     if not isinstance(raw, bytes) or len(raw) > 1048576:
         raise ValueError('qScan input must be bytes, at most 1 MiB')
     source = strict_json(raw)
-    schema = json.loads((ROOT / 'schema/crypto-agility.schema.json').read_text())
+    schema = json.loads((ROOT / 'schema/qscan-v1.schema.json').read_text())
     Draft202012Validator(schema, format_checker=FormatChecker()).validate(source)
     if source['generator']['name'] != 'qScan':
         raise ValueError('qScan generator required')
@@ -51,12 +51,12 @@ def convert_qscan(raw, *, repository, commit, profiles, expires_at):
     observations.append({'id': 'qscan-hybrid-declaration', 'capability': 'hybrid-key-establishment',
                          'value': 'unknown' if hybrid is None else ('supported' if hybrid else 'unsupported'),
                          'method': 'declared', 'observedAt': observed_at, 'evidenceIds': [eid]})
-    output = {'version': 2, 'manifestType': 'crypto-agility', 'generatedAt': observed_at,
+    output = {'version': 3, 'manifestType': 'crypto-agility', 'generatedAt': observed_at,
               'expiresAt': expires_at, 'subject': subject, 'observations': observations,
               'profiles': sorted(copy.deepcopy(profiles), key=lambda p: p['id']), 'migration': [],
-              'evidence': [{'id': eid, 'subjectId': repository, 'mediaType': 'application/json',
+              'evidence': [{'id': eid, 'purpose': 'source', 'subjectId': repository, 'mediaType': 'application/json',
                             'uri': 'file:qscan-v1.json', 'digest': {'algorithm': 'sha-256', 'value': hashlib.sha256(raw).hexdigest()}}]}
-    schema = json.loads((ROOT / 'schema/crypto-agility-v2.schema.json').read_text())
+    schema = json.loads(SCHEMA_PATH.read_text())
     Draft202012Validator(schema, format_checker=FormatChecker()).validate(output)
     if len({p['id'] for p in profiles}) != len(profiles):
         raise ValueError('duplicate profile ID')

@@ -6,18 +6,15 @@ import http.client
 import ipaddress
 import json
 import multiprocessing
-from pathlib import Path
-import re
 import socket
 import ssl
 import time
 from urllib.parse import urlsplit
 
-from jsonschema import Draft202012Validator, FormatChecker, ValidationError
-from tools.verifier import parse_time, load_manifest
+from tools.verifier import SCHEMA_PATH, assess, canonical_origin, load_manifest, parse_time
 
 WELL_KNOWN = '/.well-known/crypto-agility.json'
-SCHEMA = json.loads((Path(__file__).resolve().parents[1] / 'schema/crypto-agility-v2.schema.json').read_text())
+SCHEMA = json.loads(SCHEMA_PATH.read_text())
 
 
 # The same bounded parser is used by offline and remote consumers.
@@ -32,10 +29,7 @@ def normalize_origin(origin):
             or parts.password is not None or parts.path not in ('', '/') or parts.query or parts.fragment
             or parts.port not in (None, 443)):
         raise ValueError('HTTPS origin on port 443 required')
-    host = parts.hostname.lower()
-    if not re.fullmatch(r'[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?', host):
-        raise ValueError('DNS hostname required')
-    return 'https://' + host
+    return canonical_origin('https://' + parts.hostname)
 
 
 def _public_addresses(host):
@@ -170,30 +164,28 @@ class DiscoveryClient:
         self.timeout, self.max_bytes, self.max_age = timeout, max_bytes, max_age
         self._cache = {}
 
-    def _validate(self, body, subject, now):
+    def _validate(self, body, origin, subject, now):
         manifest = strict_json(body)
-        try:
-            Draft202012Validator(SCHEMA, format_checker=FormatChecker()).validate(manifest)
-        except ValidationError as exc:
-            raise ValueError('invalid manifest schema: ' + exc.message[:256]) from exc
-        if manifest['subject']['id'] != subject:
-            raise ValueError('subject mismatch')
-        generated, expires = parse_time(manifest['generatedAt']), parse_time(manifest['expiresAt'])
-        if generated > now + dt.timedelta(minutes=5) or expires <= now or expires <= generated:
-            raise ValueError('manifest expired or future dated')
+        result = assess(manifest, SCHEMA, now, expected_subject=subject)
+        if result['status'] == 'invalid':
+            raise ValueError('invalid manifest: ' + result['findings'][0]['code'])
+        if manifest['subject']['kind'] == 'origin' and subject != origin:
+            raise ValueError('origin subject mismatch')
         return manifest
 
     def fetch(self, origin, expected_subject, *, now=None, force=False):
         origin = normalize_origin(origin)
         if origin not in self.allowed:
             raise ValueError('origin not allowed')
+        if not isinstance(expected_subject, str) or not expected_subject.strip():
+            raise ValueError('expected subject required')
         now = now or dt.datetime.now(dt.timezone.utc)
         if now.tzinfo is None:
             raise ValueError('timezone required')
         key = (origin, expected_subject)
         entry = self._cache.get(key)
         if entry and now < entry.fresh_until and not force:
-            return {'manifest': self._validate(entry.body, expected_subject, now), 'source': 'cache', 'body': entry.body}
+            return {'manifest': self._validate(entry.body, origin, expected_subject, now), 'source': 'cache', 'body': entry.body}
         headers = {'Accept': 'application/json', 'Accept-Encoding': 'identity'}
         if entry:
             if entry.headers.get('etag'):
@@ -213,7 +205,7 @@ class DiscoveryClient:
             raise ValueError('response size limit')
         if received.get('content-type', '').split(';')[0].strip().lower() != 'application/json':
             raise ValueError('application/json required')
-        manifest = self._validate(body, expected_subject, now)
+        manifest = self._validate(body, origin, expected_subject, now)
         for name in ('etag', 'last-modified'):
             value = received.get(name, '')
             if len(value) > 512 or any(ord(c) < 32 or ord(c) > 126 for c in value):

@@ -5,7 +5,6 @@ import datetime as dt
 import fcntl
 import hashlib
 import json
-import ipaddress
 import math
 import os
 from pathlib import Path
@@ -14,12 +13,10 @@ import stat
 import time
 
 from tools.attestation import ReplayStore
-from urllib.parse import urlsplit
 from tools.monitor import run_once
 from tools.state import canonical, enqueue_failure, fingerprint, locked_document
-from tools.verifier import load_manifest, parse_time
+from tools.verifier import SCHEMA_PATH, canonical_origin, load_manifest, parse_time
 
-ROOT = Path(__file__).resolve().parents[1]
 FILES = {'manifest.json': 1048576, 'observation.jwt': 1048576, 'transcript.txt': 65536}
 
 
@@ -58,28 +55,6 @@ def _read(directory, name, limit):
         return raw
 
 
-def _origin(value):
-    """Local identity only; this performs no discovery and allows explicit TLS ports."""
-    if not value.isascii() or any(ord(c) <= 32 or ord(c) == 127 for c in value):
-        raise ValueError('invalid canonical HTTPS origin')
-    parts = urlsplit(value)
-    if (parts.scheme != 'https' or not parts.hostname or parts.username is not None or parts.password is not None
-            or parts.path or parts.query or parts.fragment or '?' in value or '#' in value):
-        raise ValueError('canonical HTTPS origin required')
-    host = parts.hostname
-    if ':' in host:
-        host = '[' + ipaddress.IPv6Address(host).compressed + ']'
-    elif not re.fullmatch(r'[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?', host):
-        raise ValueError('invalid origin hostname')
-    port = parts.port
-    if port == 0:
-        raise ValueError('invalid origin port')
-    canonical_origin = 'https://' + host + (':' + str(port) if port not in (None, 443) else '')
-    if value != canonical_origin:
-        raise ValueError('canonical HTTPS origin required')
-    return value
-
-
 def _config(path, now):
     with _directory(path.parent) as parent:
         config = load_manifest(_read(parent, path.name, 1048576))
@@ -88,8 +63,7 @@ def _config(path, now):
     for key in ('issuer', 'subject', 'audience', 'keyId'):
         if not isinstance(config[key], str) or not 1 <= len(config[key]) <= 2048:
             raise ValueError('invalid consumer identity')
-    if _origin(config['subject']) != config['subject']:
-        raise ValueError('canonical origin subject required')
+    canonical_origin(config['subject'], local=True)
     trust = config['trust']
     if not isinstance(trust, dict) or set(trust) != {'issuers'} or set(trust['issuers']) != {config['issuer']}:
         raise ValueError('exact issuer trust required')
@@ -165,7 +139,7 @@ def _check_state(directory):
 class Consumer:
     def __init__(self, config, bundles, state_directory):
         self.config_path, self.bundles, self.directory = map(Path, (config, bundles, state_directory))
-        self.schema = json.loads((ROOT/'schema/crypto-agility-v2.schema.json').read_bytes())
+        self.schema = json.loads(SCHEMA_PATH.read_bytes())
 
     def _record_kms_check(self, checked_at, *, unavailable=False):
         with locked_document(self.directory/'clock.json', require_existing=True) as (clock, save):
@@ -208,7 +182,7 @@ class Consumer:
                                    'scope': [config[k] for k in ('issuer', 'subject', 'audience', 'keyId')]})
             return run_once(None, self.schema, self.directory/'state.json', now,
                             evidence={'audience': config['audience'], 'replay_store': ReplayStore(self.directory/'replay.json', require_existing=True, continuity_binding=binding)},
-                            require_existing_state=True,
+                            require_existing_state=True, local_origin=config['subject'],
                             input_bytes={'manifest': values['manifest.json'], 'token': values['observation.jwt'],
                                          'transcript': values['transcript.txt'], 'trust': canonical(config['trust'])})
         except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError) as exc:

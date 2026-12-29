@@ -3,6 +3,8 @@
 Device labels never establish capability. Gateway termination covers one hop only.
 Free-text resource/firmware constraints cannot be safely evaluated automatically.
 """
+from tools.openssl_observation import CLASSICAL_GROUPS, HYBRID_GROUPS
+
 
 def assess_pair(client, server):
     if client.get('endpointRole') not in ('client', 'peer') or server.get('endpointRole') not in ('server', 'peer', 'gateway'):
@@ -20,6 +22,13 @@ def assess_pair(client, server):
     common_auth = sorted(set(client['authentication']) & set(server['authentication']))
     if not common_kex or not common_auth:
         return {'status': 'incompatible', 'reason': 'no shared declared key establishment or authentication'}
+    if client['protocol'] == 'TLS 1.3' and any(p.get('fallback') == 'deny-classical' for p in (client, server)):
+        allowed = set(common_kex) - CLASSICAL_GROUPS
+        if not allowed:
+            return {'status': 'incompatible', 'reason': 'only shared groups require classical fallback'}
+        common_kex = sorted(allowed & HYBRID_GROUPS)
+        if not common_kex:
+            return {'status': 'unknown', 'reason': 'cannot classify the shared groups under deny-classical'}
     if client.get('constraints') or server.get('constraints'):
         return {'status': 'unknown', 'reason': 'resource, connectivity or firmware constraints require explicit testing',
                 'keyEstablishment': common_kex, 'authentication': common_auth}
