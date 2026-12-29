@@ -1,7 +1,17 @@
-# Runtime evidence
+# What counts as evidence?
 
-A declared profile says what a publisher claims. A transcript records an observation; its bytes alone do not authenticate its source. The active OpenSSL collector checks TLS 1.3 negotiation, the selected NamedGroup, PKIX certificate validation and hostname validation. Classical fallback is observed separately. A hybrid exchange does not make a classical certificate or peer signature post-quantum secure.
+A manifest describes one subject. Read the method before interpreting a capability.
 
-`tools.observatory_ingestion` accepts a bounded transcript only when its compact JWS validates against an operator-provisioned issuer policy and binds the exact endpoint, probe parameters, observation time and transcript digest. The monitor additionally requires the signed manifest digest. See `signed-observations.md` for claims, replay, expiry and trust configuration. An authenticated collector statement remains `independentlyVerified: false`; a relying party needs its own fresh probe to establish an independent observation.
+| `observations[].method` | What it records | Example |
+| --- | --- | --- |
+| `declared` | An operator's assertion | A client profile lists `X25519MLKEM768`. |
+| `inferred` | A conclusion from another artifact | [qScan](qscan-integration.md) found an algorithm in source. |
+| `observed` | A measurement with at least one evidence reference | A [TLS collector](observatory-integration.md) recorded the selected group for one authenticated connection. |
 
-No supported method proves every fleet member's behavior or inventory completeness.
+The [QRAMM census](https://qramm.org/talks.html) illustrates why library support, source references and negotiated connections answer different questions.
+
+## What the consumer checks
+
+A digest ties a declaration to specific bytes. A [verified signature](signed-observations.md) authenticates the collector's statement. The monitor also requires the signed digest of the exact manifest. Neither check corroborates the measurement.
+
+The reference consumer reports `independentlyVerified: false`. Obtain independent evidence for the same endpoint, time window and configuration before drawing a stronger conclusion. Check authentication separately from key exchange and measure each hop that terminates TLS.

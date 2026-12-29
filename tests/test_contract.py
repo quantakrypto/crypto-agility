@@ -47,6 +47,14 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(json.loads(ET.parse(XML).getroot().find("back/section[@anchor='example']/sourcecode").text),example)
     def test_markdown_is_generated_from_xml(self):
         self.assertEqual(MD.read_text(),render())
+    def test_rendered_sections_references_and_schema_are_accessible(self):
+        markdown = render()
+        self.assertIn('### TLS Measurements', markdown)
+        self.assertIn('[RFC10024](https://www.rfc-editor.org/info/rfc10024)', markdown)
+        self.assertIn('`X25519MLKEM768`', markdown)
+        folded = markdown.split('<details>', 1)[1].split('</details>', 1)[0]
+        self.assertEqual(json.loads(folded.split('```json')[1].split('```')[0]), self.schema)
+        self.assertIn('## Minimal Example', markdown.split('</details>', 1)[1])
     def test_normative_references_cited_and_resolved(self):
         root=ET.parse(XML).getroot()
         references={ref.attrib['anchor'] for ref in root.findall('back/references/reference')}

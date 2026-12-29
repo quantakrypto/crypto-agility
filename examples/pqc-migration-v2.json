@@ -1,0 +1,81 @@
+{
+  "version": 2,
+  "manifestType": "crypto-agility",
+  "generatedAt": "2026-12-15T11:00:00Z",
+  "expiresAt": "2026-12-22T11:00:00Z",
+  "subject": {
+    "kind": "service",
+    "id": "https://updates.example.org",
+    "environment": "staging"
+  },
+  "profiles": [
+    {
+      "id": "updater",
+      "endpointRole": "client",
+      "deviceClass": "embedded",
+      "protocol": "TLS 1.3",
+      "keyEstablishment": ["X25519MLKEM768"],
+      "authentication": ["rsa_pss_rsae_sha256", "mldsa65"],
+      "fallback": "deny-classical",
+      "constraints": ["Trust store pins the current RSA issuer"]
+    },
+    {
+      "id": "download",
+      "endpointRole": "server",
+      "deviceClass": "server",
+      "protocol": "TLS 1.3",
+      "keyEstablishment": ["X25519MLKEM768", "X25519"],
+      "authentication": ["rsa_pss_rsae_sha256", "mldsa65"],
+      "fallback": "allow-classical"
+    }
+  ],
+  "observations": [],
+  "migration": [
+    {
+      "id": "download-transport",
+      "usage": "key-establishment",
+      "algorithm": "X25519",
+      "target": "Require X25519MLKEM768 for downloads",
+      "status": "in-progress",
+      "profileIds": ["download"],
+      "deadline": "2027-06-30T23:59:59Z"
+    },
+    {
+      "id": "server-identity",
+      "usage": "authentication",
+      "algorithm": "RSA",
+      "target": "Authenticate the download server with an ML-DSA certificate chain",
+      "status": "blocked",
+      "profileIds": ["updater", "download"],
+      "blockers": ["The updater rejects the replacement certificate chain"],
+      "evidenceIds": ["staging-drill"]
+    },
+    {
+      "id": "firmware-verification",
+      "usage": "signature",
+      "algorithm": "ECDSA",
+      "target": "Verify ML-DSA firmware signatures at boot",
+      "status": "planned",
+      "profileIds": ["updater"]
+    }
+  ],
+  "policies": [
+    {
+      "id": "release-plan",
+      "scope": "Staging download transport",
+      "source": "Illustrative internal release plan for June 2027"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "staging-drill",
+      "subjectId": "https://updates.example.org",
+      "mediaType": "text/plain",
+      "uri": "file:staging-drill.txt",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "ad0fc6030e6ee2ddd850b6d40dde581db1812525ad0381241b35a1c93accccf4"
+      }
+    }
+  ]
+}
