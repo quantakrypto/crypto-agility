@@ -41,6 +41,6 @@ Omit `--format text` for JSON. Offline checks always report `assurance: unverifi
 
 ## Status
 
-**v3 only.** The verifier rejects v2 manifests. [Rebuild and sign new bundles](docs/consumer-deployment.md#moving-to-v3) before switching consumers. [Draft -03](draft/draft-acosta-crypto-agility-manifest-03.xml) is an individual working proposal without IETF endorsement. See [posting status](docs/ietf-readiness.md).
+**v3 only.** The verifier rejects v2 manifests. [Rebuild and sign new bundles](docs/consumer-deployment.md#moving-to-v3) before switching consumers. [Draft -03](https://datatracker.ietf.org/doc/draft-acosta-crypto-agility-manifest/03/) was [posted on 29 December 2026](docs/ietf-readiness.md). It remains an individual proposal without IETF endorsement.
 
 [Contributing](CONTRIBUTING.md) · [Apache-2.0](LICENSE) for code, schemas and examples · IETF Trust provisions for Internet-Drafts · [Leon Acosta](mailto:leon@quantakrypto.com)

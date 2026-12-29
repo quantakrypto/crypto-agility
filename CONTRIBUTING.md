@@ -4,7 +4,7 @@ Keep the proposal focused on discovery and evidence references. Reuse existing p
 
 ## Editing the draft
 
-Edit the [RFCXML source](draft/draft-acosta-crypto-agility-manifest-03.xml). Keep its embedded [v3 schema](schema/crypto-agility-v3.schema.json) and [minimal example](examples/minimal-v3.json) in sync with their standalone files. Generate both tracked renderings in the [Python environment](README.md#try-it-offline).
+Start the next revision from the [posted RFCXML](draft/draft-acosta-crypto-agility-manifest-03.xml). Preserve published files and update the filenames in the renderer, tests, workflow and commands below for the new revision. Keep its embedded [v3 schema](schema/crypto-agility-v3.schema.json) and [minimal example](examples/minimal-v3.json) in sync with their standalone files. Generate both tracked renderings in the [Python environment](README.md#try-it-offline).
 
 ```sh
 python -m tools.render_draft

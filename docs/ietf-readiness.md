@@ -1,12 +1,12 @@
 # Internet-Draft status
 
-On 29 December 2026 the [IETF Datatracker](https://datatracker.ietf.org/doc/draft-acosta-crypto-agility-manifest/) listed **-02** as the latest posted revision. This repository prepares [**-03**](../draft/draft-acosta-crypto-agility-manifest-03.md). The posted draft describes JSON v2. The working draft specifies v3. This individual proposal has no IETF endorsement. Provisional [registration of the well-known suffix](https://www.iana.org/assignments/well-known-uris/) remains a proposal.
+[Revision **-03**](https://datatracker.ietf.org/doc/draft-acosta-crypto-agility-manifest/03/) was [posted on 29 December 2026](https://datatracker.ietf.org/submit/status/175105/). It describes JSON v3. The [IETF archive](https://www.ietf.org/archive/id/draft-acosta-crypto-agility-manifest-03.xml) matches the [repository XML](../draft/draft-acosta-crypto-agility-manifest-03.xml) byte for byte. This individual proposal has no IETF endorsement. Provisional [registration of the well-known suffix](https://www.iana.org/assignments/well-known-uris/) remains a proposal.
 
-## Before submission
+## Before the next submission
 
 1. Confirm explicit author approval, the next available revision, contact details, date and [current IETF deadlines](https://datatracker.ietf.org/meeting/important-dates/).
-2. Check the [RFCXML source](../draft/draft-acosta-crypto-agility-manifest-03.xml), normative schema, examples, references and regenerated Markdown and text. The individual draft leaves the stream unset. `xml2rfc` warns and uses its rendering default.
-3. Run the [project checks](implementation-status.md#reproduce-required-checks) and confirm hosted CI passed on the exact submission commit. Check the draft strictly from the repository root.
+2. Keep the posted XML intact. Start a new revision, update the renderer and workflow paths and check the schema, examples, references and regenerated Markdown and text. The individual draft leaves the stream unset. `xml2rfc` warns and uses its rendering default.
+3. Run the [project checks](implementation-status.md#reproduce-required-checks) and confirm hosted CI passed on the exact submission commit. Run the strict check from the repository root, replacing the filename below with the candidate revision.
 
 ```sh
 mkdir -p build
