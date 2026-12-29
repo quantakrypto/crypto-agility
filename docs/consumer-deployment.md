@@ -152,3 +152,9 @@ The adapter saves immutable content and a delivery intent before bounded HTTPS r
 - Verify hosted CI on the exact release, service ownership, permissions, a fresh bound bundle, selector change, restart continuity, replay rejection, expiry, missing configuration and durable recovery.
 - With the approved destination, verify a labeled test alert, provider receipt, journal persistence and exact acknowledgment. Exercise a delivery failure and recovery with the same occurrence ID.
 - Record the actual host results separately from the [historical deployment receipt](implementation-status.md#historical-deployment-receipt).
+
+## Verify an offline evidence mirror
+
+Pass `--evidence-root /absolute/path/to/mirror` to the consumer or offline verifier. Provision a dedicated directory containing only public evidence. For an HTTPS reference, save the reviewed bytes under `<algorithm>/<lowercase digest>` within that directory, for example `sha-256/<64 hex digits>`. The mirror can be read-only. Provision the bytes independently and verify them before activating a new declaration. Keep the prior files until the matching bundles have expired.
+
+The consumer reads no remote URL. Each poll checks the local bytes against the digest in the manifest, including when continuing a previously authenticated observation. A missing, unsafe or altered file fails the evidence check. Without a mirror, evidence remains unchecked. Matching a digest establishes byte integrity only. Use separate monitoring to detect changes at the public URL.

@@ -48,10 +48,13 @@ class ConsumerTests(unittest.TestCase):
     def save_config(self):
         put(self.config_path, json.dumps(self.config).encode())
 
-    def select(self, jti, group='X25519MLKEM768', subject=SUBJECT, observation_changes=None, version=3):
+    def select(self, jti, group='X25519MLKEM768', subject=SUBJECT, observation_changes=None, version=3, inventory=None):
         manifest = json.loads((ROOT/'examples/crypto-agility-v3.json').read_bytes())
         manifest['version'] = version
         manifest['subject'] = {'kind': 'origin', 'id': subject}
+        if inventory is not None:
+            manifest['evidence'] = [inventory]
+            manifest['profiles'][0]['evidenceIds'] = [inventory['id']]
         raw = json.dumps(manifest).encode()
         transcript = TRANSCRIPT.replace(b'X25519MLKEM768', group.encode())
         claims = {'iss': 'observatory', 'sub': subject, 'aud': 'monitor', 'jti': jti, 'purpose': 'pqc-observation', 'iat': int(NOW.timestamp()), 'exp': int(NOW.timestamp())+3600,
@@ -74,6 +77,31 @@ class ConsumerTests(unittest.TestCase):
     def consumer(self):
         from tools.consumer import Consumer
         return Consumer(self.config_path, self.bundles, self.state)
+
+    def test_https_inventory_rechecked_offline_on_every_poll(self):
+        from tools.consumer import Consumer
+        data = b'{"scope":"test"}'
+        digest = hashlib.sha256(data).hexdigest()
+        inventory = {'id': 'tls', 'purpose': 'inventory', 'subjectId': SUBJECT, 'mediaType': 'application/json',
+                     'uri': SUBJECT + '/.well-known/inventory.json', 'digest': {'algorithm': 'sha-256', 'value': digest}}
+        self.select('inventory', inventory=inventory)
+        root = self.root/'evidence'
+        path = root/'sha-256'/digest
+        path.parent.mkdir(parents=True)
+        put(path, data)
+        consumer = Consumer(self.config_path, self.bundles, self.state, evidence_root=root)
+        with patch('socket.getaddrinfo', side_effect=AssertionError('unexpected network request')):
+            def status():
+                return consumer.check(NOW)['assessment']['evidence'][0]['status']
+            self.assertEqual(status(), 'digest-valid')
+            put(path, b'changed')
+            self.assertEqual(status(), 'digest-mismatch')
+            path.unlink()
+            self.assertEqual(status(), 'rejected')
+            put(root/'other', data)
+            path.symlink_to(root/'other')
+            self.assertEqual(status(), 'rejected')
+            self.assertEqual(self.consumer().check(NOW)['assessment']['evidence'][0]['status'], 'unchecked')
 
     def test_even_signed_v2_cannot_replace_the_v3_baseline(self):
         consumer = self.consumer()

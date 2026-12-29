@@ -23,13 +23,13 @@ from tools.state import update_state, fingerprint, acknowledge_alerts, enqueue_f
 from tools.verifier import EXIT_CODES, SCHEMA_PATH, assess, load_manifest
 
 
-def snapshot(manifest, schema, now, *, authenticated_observations=(), expected_subject=None, local_origin=None):
+def snapshot(manifest, schema, now, *, authenticated_observations=(), expected_subject=None, local_origin=None, evidence_root=None):
     """authenticated_observations must be in-process ingest_measurement successes.
 
     These are trusted function results, never entries read from a manifest/file.
     The CLI intentionally does not accept purported authenticated dictionaries.
     """
-    result = assess(manifest, schema, now, expected_subject=expected_subject, local_origin=local_origin)
+    result = assess(manifest, schema, now, expected_subject=expected_subject, local_origin=local_origin, evidence_root=evidence_root)
     manifest = manifest if isinstance(manifest, dict) else {}
     profiles = manifest.get("profiles", []) if result["status"] != "invalid" else []
     clients = [p for p in profiles if p.get("endpointRole") in ("client", "peer")]
@@ -72,7 +72,7 @@ def _bounded_read(path, limit=1048576):
 
 def run_once(manifest_path, schema, state_path=None, now=None, *, evidence=None,
              measurement_cache=None, discovery=None, origin=None, expected_subject=None,
-             input_bytes=None, require_existing_state=False, local_origin=None):
+             input_bytes=None, require_existing_state=False, local_origin=None, evidence_root=None):
     """Read/refresh, authenticate, assess and atomically record one check.
 
     evidence contains token/transcript/trust paths, audience and ReplayStore.
@@ -98,7 +98,8 @@ def run_once(manifest_path, schema, state_path=None, now=None, *, evidence=None,
         else:
             raw = read_input("manifest", manifest_path)
             manifest = load_manifest(raw)
-        report = snapshot(manifest, schema, now, expected_subject=expected_subject, local_origin=local_origin)
+        report = snapshot(manifest, schema, now, expected_subject=expected_subject, local_origin=local_origin,
+                          evidence_root=None if evidence else evidence_root)
         measurements = []
         rejection = None
         if evidence and report["assessment"]["status"] != "invalid":
@@ -129,7 +130,7 @@ def run_once(manifest_path, schema, state_path=None, now=None, *, evidence=None,
                 else:
                     rejection = result["reason"]
             report = snapshot(manifest, schema, now, authenticated_observations=measurements,
-                              expected_subject=expected_subject, local_origin=local_origin)
+                              expected_subject=expected_subject, local_origin=local_origin, evidence_root=evidence_root)
             if rejection or any(m["status"] == "stale" for m in report["measurements"]):
                 assessment = report["assessment"]
                 assessment["findings"].append(

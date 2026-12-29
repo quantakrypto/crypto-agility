@@ -21,10 +21,22 @@ def verify_local_evidence(manifest, evidence_root, max_bytes=8*1024*1024):
     for item in manifest.get('evidence', []):
         eid = item.get('id', '')
         uri = item.get('uri', '')
-        if not isinstance(uri, str) or not uri.startswith('file:'):
-            results.append({'id': eid, 'status': 'unavailable', 'reason': 'local file URI required'})
+        if isinstance(uri, str) and uri.startswith('file:'):
+            relative = uri[5:]
+        elif isinstance(uri, str) and uri.startswith('https://'):
+            # Mirror by digest only. Never map publisher-controlled host/path
+            # components to local files and never perform a network request.
+            digest = item.get('digest') or {}
+            algorithm = digest.get('algorithm')
+            value = digest.get('value')
+            if (algorithm not in ALGORITHMS or not isinstance(value, str) or
+                    not re.fullmatch('[0-9a-f]{%d}' % (hashlib.new(ALGORITHMS[algorithm]).digest_size * 2), value)):
+                results.append({'id': eid, 'status': 'rejected', 'reason': 'invalid digest'})
+                continue
+            relative = algorithm + '/' + value
+        else:
+            results.append({'id': eid, 'status': 'unavailable', 'reason': 'local file or mirrored HTTPS evidence required'})
             continue
-        relative = uri[5:]
         parts = relative.split('/')
         if not parts or any(p in ('', '.', '..') for p in parts) or any(c in relative for c in '\\%?#\x00'):
             results.append({'id': eid, 'status': 'rejected', 'reason': 'absolute or ambiguous path'})

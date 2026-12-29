@@ -137,7 +137,8 @@ def _check_state(directory):
 
 
 class Consumer:
-    def __init__(self, config, bundles, state_directory):
+    def __init__(self, config, bundles, state_directory, *, evidence_root=None):
+        self.evidence_root = evidence_root
         self.config_path, self.bundles, self.directory = map(Path, (config, bundles, state_directory))
         self.schema = json.loads(SCHEMA_PATH.read_bytes())
 
@@ -182,7 +183,7 @@ class Consumer:
                                    'scope': [config[k] for k in ('issuer', 'subject', 'audience', 'keyId')]})
             return run_once(None, self.schema, self.directory/'state.json', now,
                             evidence={'audience': config['audience'], 'replay_store': ReplayStore(self.directory/'replay.json', require_existing=True, continuity_binding=binding)},
-                            require_existing_state=True, local_origin=config['subject'],
+                            require_existing_state=True, local_origin=config['subject'], evidence_root=self.evidence_root,
                             input_bytes={'manifest': values['manifest.json'], 'token': values['observation.jwt'],
                                          'transcript': values['transcript.txt'], 'trust': canonical(config['trust'])})
         except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError) as exc:
@@ -203,6 +204,7 @@ def main():
     parser.add_argument('--config', type=Path)
     parser.add_argument('--bundles', type=Path)
     parser.add_argument('--state-directory', type=Path, required=True)
+    parser.add_argument('--evidence-root', type=Path, help='dedicated local evidence mirror, never fetched from the network')
     parser.add_argument('--initialize-state', action='store_true', help='explicit first bootstrap; refuses existing state')
     parser.add_argument('--interval', type=int, default=60)
     parser.add_argument('--iterations', type=int, default=0, help='0 runs continuously')
@@ -211,13 +213,13 @@ def main():
         parser.error('invalid interval or iterations')
     os.umask(0o077)
     if args.initialize_state:
-        if args.config or args.bundles:
+        if args.config or args.bundles or args.evidence_root:
             parser.error('initialize state separately from consumer inputs')
         initialize_state(args.state_directory)
         return 0
     if not args.config or not args.bundles:
         parser.error('config and bundles are required')
-    consumer = Consumer(args.config, args.bundles, args.state_directory)
+    consumer = Consumer(args.config, args.bundles, args.state_directory, evidence_root=args.evidence_root)
     # Separate singleton lock never unlinked/replaced. State/replay retain their own
     # transaction locks so delivery acknowledgments remain independent.
     with _directory(args.state_directory) as directory:
